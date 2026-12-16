@@ -15,3 +15,4 @@ python3 -m http.server 8000
 Then open http://localhost:8000/. Space, click or tap to react.
 
 `three.min.js` is three.js r128 (MIT License, © three.js authors).
+Announcer voice samples in `voice/` were generated with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), voice `am_michael`, then crushed to 10 kHz 8-bit.

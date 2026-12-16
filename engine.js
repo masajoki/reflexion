@@ -191,72 +191,23 @@ const RX = (() => {
     s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + d + 0.05);
     return { s, g, f };
   }
-  // ---------- retro speech: a tiny formant synthesizer with a crunchy early-80s arcade voice ----------
-  // phoneme: [F1, F2, F3, voicing, noise, noise centre Hz, ms]; F = 0 keeps the previous formants
-  const PH = {
-    AA: [730, 1090, 2440, 1, 0, 0, 120], AO: [570, 840, 2410, 1, 0, 0, 120], AE: [660, 1720, 2410, 1, 0, 0, 110],
-    EH: [530, 1840, 2480, 1, 0, 0, 100], IY: [270, 2290, 3010, 1, 0, 0, 110], IH: [390, 1990, 2550, 1, 0, 0, 80],
-    UW: [300, 870, 2240, 1, 0, 0, 120], AH: [640, 1190, 2390, 1, 0, 0, 90], ER: [490, 1350, 1690, 1, 0, 0, 120],
-    N: [280, 1700, 2600, 0.45, 0, 0, 70], M: [280, 1100, 2400, 0.4, 0, 0, 70], R: [310, 1060, 1380, 0.8, 0, 0, 70],
-    Y: [260, 2070, 3020, 0.7, 0, 0, 50], W: [300, 610, 2200, 0.7, 0, 0, 60], L: [360, 1300, 2900, 0.7, 0, 0, 60],
-    S: [0, 0, 0, 0, 0.55, 5500, 120], SH: [0, 0, 0, 0, 0.55, 2800, 120], F: [0, 0, 0, 0, 0.3, 4500, 100],
-    TH: [0, 0, 0, 0, 0.25, 4000, 90], V: [0, 0, 0, 0.35, 0.2, 3500, 70], Z: [0, 0, 0, 0.35, 0.4, 5000, 90],
-    _: [0, 0, 0, 0, 0, 0, 55],                                            // silence: a stop's closure
-    TB: [0, 0, 0, 0, 0.75, 4200, 30], KB: [0, 0, 0, 0, 0.75, 1900, 40], PB: [0, 0, 0, 0, 0.5, 1200, 25],
-    BB: [0, 0, 0, 0.3, 0.3, 900, 22], DB: [0, 0, 0, 0.3, 0.35, 3000, 22],
-  };
-  const WORDS = {
-    'ON YOUR MARKS': 'AA:130 N Y:40 AO:120 R M AA:150 R _ KB S:150',
-    'SET': 'S:140 EH:150 _:60 TB',
-    'TAKE YOUR MARKS': '_:20 TB EH:90 IY:90 _ KB Y:40 AO:110 R M AA:150 R _ KB S:150',
-    'BOX': 'BB AA:200 _ KB S:170',
-    'DOWN': 'DB AA:120 UW:130 N:110',
-    'ROUND': 'R:80 AA:110 UW:110 N _:40 DB', 'ONE': 'W AH:130 N:110', 'TWO': '_:20 TB UW:220', 'THREE': 'TH R:60 IY:200',
-    'FOUR': 'F AO:150 R:110', 'FIVE': 'F AA:130 IY:110 V:90', 'SIX': 'S IH:110 _ KB S:140', 'SEVEN': 'S EH:100 V AH:60 N:90',
-  };
-  let crushCurve = null;
-  function say(text, vol = 0.9, a = audio(), dest = master) {   // a / dest: another context (offline rendering)
-    if (!a) return;
-    const seq = [];
-    const clean = text.toUpperCase().replace(/[^A-Z ]/g, '').trim();
-    for (const w of WORDS[clean] ? [clean] : clean.split(' ').filter(Boolean)) {   // a whole phrase, or word by word
-      const p = WORDS[w]; if (!p) continue;
-      if (seq.length) seq.push(['_', 50]);
-      for (const tok of p.split(' ')) { const [k, ms] = tok.split(':'); seq.push([k, ms ? +ms : PH[k][6]]); }
-    }
-    if (!seq.length) return;
-    const total = seq.reduce((s, x) => s + x[1], 0) / 1000, t0 = a.currentTime + 0.02;
-    if (!crushCurve) { crushCurve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; crushCurve[i] = Math.round(x * 7) / 7; } }   // 4-bit grit
-    const crush = a.createWaveShaper(); crush.curve = crushCurve;
-    const pre = a.createGain(); pre.gain.value = 2.2;                        // drive into the crusher
-    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3600;
-    const out = a.createGain(); out.gain.value = vol * 0.3;
-    pre.connect(crush); crush.connect(lp); lp.connect(out); out.connect(dest);
-    // voiced source through three formant resonators
-    const src = a.createOscillator(); src.type = 'sawtooth';
-    src.frequency.setValueAtTime(128, t0); src.frequency.linearRampToValueAtTime(92, t0 + total);   // a falling, announcer pitch
-    const vg = a.createGain(); vg.gain.value = 0;
-    const fs = [[1, 7], [0.55, 11], [0.28, 14]].map(([g, q]) => { const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; const gg = a.createGain(); gg.gain.value = g * 3; src.connect(f); f.connect(gg); gg.connect(vg); return f; });
-    vg.connect(pre);
-    // noise source for s, f, sh and the stop bursts
-    const nb = a.createBuffer(1, a.sampleRate, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-    const ns = a.createBufferSource(); ns.buffer = nb; ns.loop = true;
-    const nf = a.createBiquadFilter(); nf.type = 'bandpass'; nf.Q.value = 1.6;
-    const ng = a.createGain(); ng.gain.value = 0;
-    ns.connect(nf); nf.connect(ng); ng.connect(pre);
-    let t = t0, F = [500, 1500, 2500];
-    fs.forEach((f, i) => f.frequency.setValueAtTime(F[i], t0));
-    for (const [k, ms] of seq) {
-      const [f1, f2, f3, v, n, nc] = PH[k], d = ms / 1000, glide = Math.min(0.04, d * 0.45);
-      if (f1) { const P = F; F = [f1, f2, f3]; fs.forEach((f, i) => { f.frequency.setValueAtTime(P[i], t); f.frequency.linearRampToValueAtTime(F[i], t + glide); }); }
-      vg.gain.setTargetAtTime(v, t, 0.012);
-      ng.gain.setTargetAtTime(n, t, 0.006);
-      if (nc) nf.frequency.setValueAtTime(nc, t);
-      t += d;
-    }
-    vg.gain.setTargetAtTime(0, t, 0.02); ng.gain.setTargetAtTime(0, t, 0.01);
-    src.start(t0); ns.start(t0); src.stop(t + 0.15); ns.stop(t + 0.15);
-    return total;
+  // ---------- announcer voice: short 8-bit, 10 kHz samples (Kokoro TTS, Apache-2.0), like late-80s arcade speech ----------
+  const VOICE = { 'ON YOUR MARKS': 'marks', 'SET': 'set', 'TAKE YOUR MARKS': 'take', 'BOX': 'box', 'DOWN': 'down',
+    'ROUND ONE': 'round1', 'ROUND TWO': 'round2', 'ROUND THREE': 'round3', 'ROUND FOUR': 'round4', 'ROUND FIVE': 'round5', 'ROUND SIX': 'round6', 'ROUND SEVEN': 'round7' };
+  const vRaw = {}, vBuf = {};
+  for (const f of new Set(Object.values(VOICE))) vRaw[f] = fetch(`voice/${f}.wav`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  async function voiceBuf(a, f) {
+    if (!vBuf[f]) vBuf[f] = vRaw[f].then(ab => ab ? a.decodeAudioData(ab.slice(0)) : null).catch(() => null);
+    return vBuf[f];
+  }
+  function say(text, vol = 0.9) {
+    const a = audio(); if (!a) return;
+    const f = VOICE[text.toUpperCase().replace(/[^A-Z ]/g, '').trim()]; if (!f) return;
+    voiceBuf(a, f).then(buf => {
+      if (!buf) return;
+      const src = a.createBufferSource(), g = a.createGain();
+      src.buffer = buf; g.gain.value = vol * 0.8; src.connect(g); g.connect(master); src.start();
+    });
   }
   const sfx = {
     beep: () => tone(880, 0.12, 'square', 0.12),
