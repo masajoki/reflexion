@@ -1,0 +1,196 @@
+'use strict';
+// ---- menu / intro / result flow (all text drawn with the PX bitmap font) ----
+{
+  const { $ } = RX;
+  const T = PX.html;
+  // Hard Drivin' attract-screen colours: yellow body text, white headings, cyan prompts
+  const NG = RX.games.length, WORD = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+  const C = { ink: '#f6e33a', white: '#ffffff', hot: '#f6e33a', dim: '#b0a24a', blue: '#4fd8e0', red: '#ff6a50', dark: '#101408' };
+  const KEY = 'reflexArcade.v1';
+  let best = {};
+  try { best = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { best = {}; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) { } };
+  // every play's result, per game, for BEST / WORST / AVERAGE (fouls don't count)
+  const HKEY = 'reflexArcade.hist.v1';
+  let hist = {};
+  try { hist = JSON.parse(localStorage.getItem(HKEY) || '{}') || {}; } catch (e) { hist = {}; }
+  const saveHist = () => { try { localStorage.setItem(HKEY, JSON.stringify(hist)); } catch (e) { } };
+  // read a result's headline: times and centimetres (lower is better), scores out of 5 and counts (higher is better)
+  const parseBig = big => {
+    let m;
+    if ((m = /^([\d.]+)s$/.exec(big))) return { v: +m[1], kind: 's' };
+    if ((m = /^([\d.]+) cm$/.exec(big))) return { v: +m[1], kind: 'cm' };
+    if ((m = /^(\d+)\/(\d+)$/.exec(big))) return { v: +m[1], kind: '/' + m[2] };
+    if ((m = /^(\d+)$/.exec(big))) return { v: +m[1], kind: 'n' };
+    return null;
+  };
+  const fmt = (v, kind, avg) => kind === 's' ? v.toFixed(3) + 's' : kind === 'cm' ? v.toFixed(1) + ' cm'
+    : (avg ? v.toFixed(1) : String(v)) + (kind === 'n' ? '' : kind);
+  function stats(id) {
+    const h = hist[id]; if (!h || !h.vals.length) return null;
+    const low = h.kind === 's' || h.kind === 'cm', vs = h.vals;
+    let b = low ? Math.min(...vs) : Math.max(...vs);
+    const w = low ? Math.max(...vs) : Math.min(...vs), a = vs.reduce((x, y) => x + y, 0) / vs.length;
+    const old = best[id] && parseBig(best[id].big);                 // a best from before the history was kept
+    if (old && old.kind === h.kind) b = low ? Math.min(b, old.v) : Math.max(b, old.v);
+    return { best: fmt(b, h.kind), worst: fmt(w, h.kind), avg: fmt(a, h.kind, true), n: vs.length };
+  }
+  function record(id, res) {
+    const p = parseBig(res.big); if (!p) return;
+    const h = hist[id] && hist[id].kind === p.kind ? hist[id] : (hist[id] = { kind: p.kind, vals: [] });
+    h.vals.push(p.v); if (h.vals.length > 200) h.vals.shift(); saveHist();
+  }
+  function resetRecords(id) {
+    if (id) { delete best[id]; delete hist[id]; } else { best = {}; hist = {}; }
+    save(); saveHist();
+  }
+  // a reset needs a second press: the first one asks
+  function armReset(el, label, onReset) {
+    let armed = false;
+    btn(el, label);
+    el.onclick = () => {
+      if (!armed) { armed = true; btn(el, 'SURE? PRESS AGAIN'); setTimeout(() => { if (armed) { armed = false; btn(el, label); } }, 3000); return; }
+      armed = false; onReset();
+    };
+  }
+
+  const panels = ['menu', 'intro', 'result', 'deca'];
+  const show = id => { panels.forEach(p => $(p).classList.toggle('on', p === id)); };
+  const hudOn = on => { $('top').hidden = !on; if (!on) { RX.msg(''); RX.hint(''); RX.hud(''); RX.trialLabel(''); } };
+  const cardW = id => Math.max(200, $(id).querySelector('.card').clientWidth - 48);
+  const btn = (el, label, pri) => { el.innerHTML = T(label, { color: pri ? C.dark : C.ink, shadow: pri ? false : undefined }); el.setAttribute('aria-label', label); };
+
+  let deca = null;      // {results:[]}
+  let current = null;   // game
+  let uiAction = null;  // what SPACE does on a panel
+  let redraw = null;    // re-render the open panel after a resize
+
+  RX.uiKey = e => {
+    if (!uiAction) return false;
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); const f = uiAction; uiAction = null; RX.audio(); f(); return true; }
+    if (e.code === 'Escape') { e.preventDefault(); toMenu(); return true; }
+    return false;
+  };
+  addEventListener('keydown', e => { if (e.code === 'Escape' && !uiAction && current) toMenu(); });
+  let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { redraw && redraw(); RX.refreshText && RX.refreshText(); }, 150); });
+
+  btn($('quit'), 'MENU');
+  btn($('backBtn'), 'MENU');
+  btn($('dMenu'), 'MENU', true);
+
+  function renderMenu() {
+    show('menu');
+    $('mTitle').innerHTML = T('REFLEXION', { size: 3, color: C.white, width: cardW('menu'), fit: true });
+    $('mSub').innerHTML = T(`${WORD[NG]} reflex games. Pick one, or play them all.`, { color: C.blue, width: cardW('menu') });
+    const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
+    $('grid').innerHTML = RX.games.map((g, i) => {
+      const b = best[g.id];
+      return `<button class="g" type="button" data-i="${i}" aria-label="${g.title}"><span class="sw" style="background:${g.color}"></span>`
+        + T(String(i + 1).padStart(2, '0'), { color: C.dim }) + T(g.title, { color: C.white, width: tw })
+        + `<span class="be">${b ? T('BEST ' + b.big, { color: C.hot, width: tw }) : ''}</span></button>`;
+    }).join('');
+    btn($('decaBtn'), `ALL ${NG} IN A ROW`, true);
+    armReset($('resetAll'), 'RESET ALL RECORDS', () => { resetRecords(); renderMenu(); });
+    redraw = renderMenu;
+  }
+  $('grid').addEventListener('click', e => { const b = e.target.closest('.g'); if (b) { RX.audio(); deca = null; openGame(+b.dataset.i); } });
+  $('decaBtn').addEventListener('click', () => { RX.audio(); deca = { results: [] }; openGame(0); });
+  $('quit').addEventListener('click', () => toMenu());
+  $('backBtn').addEventListener('click', () => toMenu());
+  $('dMenu').addEventListener('click', () => toMenu());
+
+  function attract() {
+    RX.abortAll(); RX.stopLoops();
+    const g = RX.games[0]; g.build();
+    RX.update = (dt, t) => { g.attract ? g.attract(dt, t) : g.update && g.update(dt, t); };
+  }
+
+  function toMenu() {
+    RX.abortAll(); RX.stopLoops(); current = null; deca = null; uiAction = null;
+    hudOn(false); renderMenu(); attract();
+  }
+
+  function renderIntro(i) {
+    const g = RX.games[i];
+    show('intro');
+    const w = cardW('intro');
+    $('iTitle').innerHTML = T((deca ? `${i + 1}/${NG}  ` : '') + g.title, { size: 2.5, color: C.white, width: w });
+    $('iHow').innerHTML = T(g.how, { color: C.ink, width: w });
+    $('iKeys').innerHTML = T(g.keys, { color: C.blue, width: w });
+    btn($('goBtn'), 'START', true);
+    redraw = () => renderIntro(i);
+  }
+  function openGame(i) {
+    const g = RX.games[i]; current = g;
+    RX.abortAll(); RX.stopLoops(); hudOn(false);
+    g.build();
+    RX.update = (dt, t) => g.update && g.update(dt, t);
+    renderIntro(i);
+    $('goBtn').onclick = () => { RX.audio(); start(i); };
+    uiAction = () => start(i);
+    setTimeout(() => $('goBtn').focus({ preventScroll: true }), 30);
+  }
+
+  async function start(i) {
+    const g = RX.games[i]; uiAction = null; redraw = null;
+    show(null); hudOn(true);
+    $('tTitle').innerHTML = T(g.title, { size: innerWidth < 600 ? 1 : 1.5, color: C.ink });
+    RX.abortAll();
+    let res;
+    try { res = await g.run(); }
+    catch (e) { if (e !== RX.ABORT) console.error(e); return; }
+    finish(i, res);
+  }
+
+  function renderResult(i, res, prev, nb) {
+    show('result');
+    const g = RX.games[i], w = cardW('result');
+    $('rTitle').innerHTML = T(g.title, { size: 2, color: C.white, width: w });
+    $('rBig').innerHTML = T(res.big, { size: 5, color: C.hot, width: w, fit: true }) + T(res.label || '', { color: C.dim });
+    $('rPts').innerHTML = nb ? T('NEW BEST!', { color: '#7dff8a' }) : '';
+    const st = stats(g.id);
+    const sl = st ? [`BEST    ${st.best}`, `WORST   ${st.worst}`, `AVERAGE ${st.avg}  (${st.n} ${st.n === 1 ? 'PLAY' : 'PLAYS'})`] : [];
+    $('rLines').innerHTML = sl.map(l => T(l, { color: C.white, width: w })).join('')
+      + (res.lines || []).filter(Boolean).map(l => T(l, { color: C.ink, width: w })).join('');
+    const btns = $('rBtns');
+    if (deca) {
+      const last = i === RX.games.length - 1;
+      btns.innerHTML = '<button id="nx" class="pri" type="button"></button><button id="qm" type="button"></button>';
+      btn($('nx'), last ? 'TOTALS' : 'NEXT >', true); btn($('qm'), 'QUIT');
+      const next = () => last ? showDeca() : openGame(i + 1);
+      $('nx').onclick = next; uiAction = next;
+    } else {
+      btns.innerHTML = '<button id="rt" class="pri" type="button"></button><button id="qm" type="button"></button><button id="rr" type="button"></button>';
+      btn($('rt'), 'AGAIN', true); btn($('qm'), 'MENU');
+      armReset($('rr'), 'RESET', () => { resetRecords(g.id); const ua = uiAction; renderResult(i, res, null, false); uiAction = ua; });
+      const again = () => openGame(i);
+      $('rt').onclick = () => { RX.audio(); again(); }; uiAction = again;
+    }
+    $('qm').onclick = () => toMenu();
+    redraw = () => { const ua = uiAction; renderResult(i, res, prev, nb); uiAction = ua; };
+  }
+  function finish(i, res) {
+    const g = RX.games[i];
+    RX.msg(''); RX.hint(''); RX.hud('');
+    const prev = best[g.id];
+    const nb = !prev || res.points > prev.points;
+    if (nb) { best[g.id] = { points: res.points, big: res.big }; save(); }
+    record(g.id, res);
+    if (deca) deca.results[i] = res.big;
+    hudOn(false);
+    renderResult(i, res, prev, nb);
+    setTimeout(() => { const b = $('rBtns').firstChild; b && b.focus({ preventScroll: true }); }, 30);
+    RX.sfx.good();
+  }
+
+  function showDeca() {
+    show('deca');
+    const w = cardW('deca');
+    $('dTitle').innerHTML = T(`ALL ${NG} RESULTS`, { size: 2.5, color: C.white, width: w });
+    $('dLines').innerHTML = RX.games.map((g, i) => `<div class="dl">${T(g.title, { color: C.ink })}${T(deca.results[i] || '---', { color: C.hot })}</div>`).join('');
+    uiAction = toMenu; redraw = null;
+    attract();
+  }
+
+  toMenu();
+}
