@@ -5,7 +5,7 @@ if (self.crypto && crypto.getRandomValues) {
   const buf = new Uint32Array(256); let i = 256;
   Math.random = () => { if (i >= 256) { crypto.getRandomValues(buf); i = 0; } return buf[i++] / 4294967296; };
 }
-// ---- REFLEXION engine: low-res flat-shaded three.js, input with timestamps, sound, async game API ----
+// ---- refleXion Games engine: low-res flat-shaded three.js, input with timestamps, sound, async game API ----
 const RX = (() => {
   const canvas = document.getElementById('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -195,7 +195,7 @@ const RX = (() => {
   const VOICE = { 'ON YOUR MARKS': 'marks', 'SET': 'set', 'TAKE YOUR MARKS': 'take', 'BOX': 'box', 'DOWN': 'down',
     'ROUND ONE': 'round1', 'ROUND TWO': 'round2', 'ROUND THREE': 'round3', 'ROUND FOUR': 'round4', 'ROUND FIVE': 'round5', 'ROUND SIX': 'round6', 'ROUND SEVEN': 'round7' };
   const vRaw = {}, vBuf = {};
-  for (const f of new Set(Object.values(VOICE))) vRaw[f] = fetch(`voice/${f}.wav`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  for (const f of new Set(Object.values(VOICE))) vRaw[f] = fetch(`voice/${f}.wav?v=2`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
   async function voiceBuf(a, f) {
     if (!vBuf[f]) vBuf[f] = vRaw[f].then(ab => ab ? a.decodeAudioData(ab.slice(0)) : null).catch(() => null);
     return vBuf[f];

@@ -1,6 +1,6 @@
-# REFLEXION
+# refleXion Games
 
-Eight reflex mini games in a flat-shaded, low-poly arcade style, built with three.js.
+Ten reflex mini games in a flat-shaded, low-poly arcade style, built with three.js.
 
 LIGHTS OUT · 100M START · TAKE YOUR MARKS · PENALTY SAVE · BRAKE! · RULER DROP · QUICK DRAW · SLIP!
 

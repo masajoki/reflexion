@@ -80,7 +80,15 @@
 
   function renderMenu() {
     show('menu');
-    $('mTitle').innerHTML = T('REFLEXION', { size: 3, color: C.white, width: cardW('menu'), fit: true });
+    // logo: refle X ion, the X bigger and red (after the X Games), with GAMES underneath
+    {
+      const u = PX.unit(), w = cardW('menu'), XS = 1.6;
+      const need = PX.measure('refle') + PX.measure('ion') + PX.measure('X') * XS + 4;
+      const k = Math.max(1, Math.min(Math.round(4 * u), Math.floor(w / need)));
+      const P = (t, f, c) => T(t, { size: k * f / u, color: c });
+      $('mTitle').innerHTML = `<div class="logo">${P('refle', 1, C.white)}${P('X', XS, C.red)}${P('ion', 1, C.white)}</div>`
+        + `<div class="logo2">${P('GAMES', 0.5, C.ink)}</div>`;
+    }
     $('mSub').innerHTML = T(`${WORD[NG]} reflex games. Pick one, or play them all.`, { color: C.blue, width: cardW('menu') });
     const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
     $('grid').innerHTML = RX.games.map((g, i) => {

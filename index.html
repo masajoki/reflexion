@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>REFLEXION</title>
-<meta name="claude:search" content="REFLEXION is a collection of eight browser mini games that test reaction time, drawn in flat-shaded low-poly 3D like an early 1990s arcade racer, with its own chunky bitmap font. Players react to an F1 lights-out start, a 100 m sprint start, a swimming dive, a penalty save, an emergency brake, a ruler drop, a quick draw duel and slipping punches in a boxing ring. Each game records the time, and one mode plays all eight in a row.">
+<title>refleXion Games</title>
+<meta name="claude:search" content="refleXion Games is a collection of ten browser mini games that test reaction time, drawn in flat-shaded low-poly 3D like an early 1990s arcade racer, with its own chunky bitmap font. Players react to an F1 lights-out start, a 100 m sprint start, a swimming dive, a penalty save, an emergency brake, a ruler drop, a quick draw duel, slipping punches in a boxing ring, the F1 drivers' two-ball drop catch and catching a sword blade between the palms. Each game records best, worst and average times, and one mode plays all ten in a row.">
 <style>
 :root{--ink:#f6e33a;--hot:#f6e33a;--line:#f6e33a;--panel:rgba(6,8,16,.88)}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:#05070d;color:var(--ink)}
 body{font:16px/1.4 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#mTitle .logo{display:flex;align-items:flex-end;gap:0}#mTitle .logo img.px:nth-child(2){margin:0 1px -2px}#mTitle .logo2{margin-top:4px}
 img.px{display:block;image-rendering:pixelated;image-rendering:crisp-edges;max-width:none;pointer-events:none}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
@@ -47,7 +48,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 <div id="hint"></div>
 
 <div id="menu" class="panel on"><div class="card">
-  <div id="mTitle"></div>
+  <div id="mTitle" role="img" aria-label="refleXion Games"></div>
   <div id="mSub"></div>
   <div id="grid"></div>
   <div class="row"><button id="decaBtn" class="pri" type="button" aria-label="Decathlon"></button><button id="resetAll" type="button" aria-label="Reset all records"></button></div>
@@ -75,10 +76,11 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 </div></div>
 
 <script src="three.min.js"></script>
-<script src="font.js?v=66"></script>
-<script src="engine.js?v=66"></script>
-<script src="games1.js?v=66"></script>
-<script src="games2.js?v=66"></script>
-<script src="main.js?v=66"></script>
+<script src="font.js?v=76"></script>
+<script src="engine.js?v=76"></script>
+<script src="games1.js?v=76"></script>
+<script src="games2.js?v=76"></script>
+<script src="games3.js?v=76"></script>
+<script src="main.js?v=76"></script>
 </body>
 </html>
