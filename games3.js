@@ -21,8 +21,8 @@ RX.games.push((() => {
   const { box, sph, group } = RX;
   let S = {};
   const G = 9.81, BALL_R = 0.036, HOVER = 0.1;
-  const VH = 7;                                   // how fast your hand chases the ball down (m/s) once you move
-  const LOWER = [0, 0.06, 0.12, 0.18, 0.24];      // the trainer holds the balls a little lower each round (less time)
+  const VH = 14;                                  // how fast your hand chases the ball down (m/s) once you move
+  const LOWER = [0, 0.03, 0.06, 0.09, 0.12];      // the trainer holds the balls a little lower each round (less time)
   // The drill (tennis / F1 warm-up): the trainer holds a ball in each hand, arms out, palms down. Your hands hover
   // just above theirs. They let one go; you chase it down and grab it before it hits the floor.
   function build() {

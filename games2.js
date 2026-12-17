@@ -811,11 +811,19 @@ RX.games.push((() => {
       k = e < 110 ? ease(e / 110) : e < 430 ? 1 : e < 700 ? 1 - smooth((e - 430) / 270) : 0;
       if (e >= 700) S.slip = null;
     }
-    S.px = d * 0.36 * k; S.py = -0.12 * k; S.roll = d * 0.15 * k;
-    if (S.slip && n - S.slip.t0 < 110) { const u = ease((n - S.slip.t0) / 110); S.px = S.slip.from + (d * 0.36 - S.slip.from) * u; }
+    // a tight slip: the head moves just off the line of the punch (about a head's width), not a big lean
+    const SX = 0.2;
+    S.px = d * SX * k; S.py = -0.08 * k; S.roll = d * 0.07 * k;
+    if (S.slip && n - S.slip.t0 < 110) { const u = ease((n - S.slip.t0) / 110); S.px = S.slip.from + (d * SX - S.slip.from) * u; }
+    // your own rhythm: a light bounce on the balls of the feet with a little sway, calmer while slipping
+    const ts = n / 1000, rk = S.ko ? 0 : 1 - 0.7 * k;
+    const bx = 0.025 * Math.sin(ts * Math.PI * 1.5) * rk, by = (0.03 * Math.abs(Math.sin(ts * Math.PI * 1.5)) - 0.015) * rk;
     const h = (n - S.hitT) / 1000, hk = h < 0.7 ? Math.exp(-h * 6) : 0;
-    let pos = V(S.px + S.recoil.x * hk + (Math.random() - 0.5) * 0.03 * hk, EYE + S.py - 0.05 * hk, 0.06 + 0.2 * hk);
-    let look = V(S.px * 0.3 + S.recoil.x * hk * 2, 1.38 + S.py * 0.4 + 0.25 * hk, -1.4);
+    let pos = V(S.px + bx + S.recoil.x * hk + (Math.random() - 0.5) * 0.03 * hk, EYE + S.py + by - 0.05 * hk, 0.06 + 0.2 * hk);
+    // eyes on his eyes the whole time: whatever your head does, the view stays fixed on them (until a hit snaps it away)
+    S.B.head.updateWorldMatrix(true, false);
+    const eyes = S.B.head.localToWorld(V(0, 0.02, 0.1));
+    let look = eyes.add(V(S.recoil.x * hk * 2, -0.26 + 0.25 * hk, 0));   // framed a little below the eyes so you see his gloves and body too
     let roll = S.roll + S.recoil.x * 1.5 * hk;
     if (S.ko) {
       const u = cl((n - S.ko) / 1100), e = smooth(u);
