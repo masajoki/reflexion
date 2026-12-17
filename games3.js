@@ -106,9 +106,9 @@ RX.games.push((() => {
   const isSide = ev => (ev.type === 'dir' && (ev.dir === 'L' || ev.dir === 'R')) || ev.type === 'tap';
   const sideOf = ev => ev.type === 'dir' ? (ev.dir === 'L' ? -1 : 1) : (ev.nx < 0 ? -1 : 1);
   async function run() {
-    const res = [], N = 5;
+    const res = [], N = 5; let lv = 0;   // the balls only go lower after a catch
     for (let k = 0; k < N; k++) {
-      reset(k);
+      reset(lv);
       RX.trialLabel(`DROP ${k + 1}/${N}`); RX.msg(''); RX.hint('LEFT / RIGHT  -  GRAB THE BALL THAT DROPS');
       await RX.sleep(1200);
       const side = Math.random() < 0.5 ? -1 : 1, ball = S.balls[side < 0 ? 0 : 1];
@@ -134,7 +134,7 @@ RX.games.push((() => {
           RX.sfx.bad(); RX.msg('TOO LATE', `${(r.rt / 1000).toFixed(3)}s`, '#ff4b4b'); res.push({ text: 'LATE' });
         } else {
           S.go = { side: s, at: r.cueT + r.rt, stopY: m.y + 0.05, ball };
-          RX.msg((r.rt / 1000).toFixed(3) + 's', `CAUGHT ${Math.round((y0 - m.y) * 100)} CM DOWN`); res.push({ rt: r.rt, ok: true });
+          RX.msg((r.rt / 1000).toFixed(3) + 's', `CAUGHT ${Math.round((y0 - m.y) * 100)} CM DOWN`); res.push({ rt: r.rt, ok: true }); lv++;
         }
       }
       await RX.sleep(1900);
@@ -275,13 +275,13 @@ RX.games.push((() => {
     return { at: h.clone().addScaledVector(d, s), dir: d };
   }
   async function run() {
-    const res = [], N = 5;
+    const res = [], N = 5; let lv = 0;   // he only cuts faster after you catch one
     for (let k = 0; k < N; k++) {
       reset();
       RX.trialLabel(`CUT ${k + 1}/${N}`); RX.msg(''); RX.hint('CLAP WHEN HE RAISES THE SWORD');
       await RX.sleep(1300);
       const early = null;
-      const ug = grabU(), D = DEAD[k], T = D / ug;                 // the blade reaches your hands D ms after the raise starts
+      const ug = grabU(), D = DEAD[lv], T = D / ug;                 // the blade reaches your hands D ms after the raise starts
       const r = early ? { early: true } : await RX.reaction({
         delay: RX.rnd(1200, 3500), timeout: T, cue: () => { S.cut = { t: RX.now(), T }; setTimeout(() => RX.noise(0.2, 0.35, 1600, 'bandpass'), T * RAISE); },
       });
@@ -298,7 +298,7 @@ RX.games.push((() => {
         S.clap = { t: RX.now(), at: g.at, dir: g.dir, closeAt: arrive };
         const wait = arrive - RX.now(); if (wait > 0) await RX.sleep(wait);
         S.stop = ug; RX.noise(0.06, 0.9, 2600, 'highpass'); RX.sfx.hit();
-        RX.msg((r.rt / 1000).toFixed(3) + 's', 'CAUGHT'); res.push({ rt: r.rt, ok: true });
+        RX.msg((r.rt / 1000).toFixed(3) + 's', 'CAUGHT'); res.push({ rt: r.rt, ok: true }); lv++;
       } else {
         if (!r.miss) S.clap = { t: RX.now(), at: g.at.clone().add(V3(0, -0.12, 0.06)), dir: g.dir, closeAt: RX.now() + CLAP };
         const left = S.cut.t + T - RX.now(); if (left > 0) await RX.sleep(left);

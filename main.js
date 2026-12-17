@@ -12,6 +12,7 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) { } };
   // every play's result, per game, for BEST / WORST / AVERAGE (fouls don't count)
   const HKEY = 'reflexArcade.hist.v1';
+  const ALL = '_all';   // records of whole ALL-10 runs, kept apart from the single games
   let hist = {};
   try { hist = JSON.parse(localStorage.getItem(HKEY) || '{}') || {}; } catch (e) { hist = {}; }
   const saveHist = () => { try { localStorage.setItem(HKEY, JSON.stringify(hist)); } catch (e) { } };
@@ -98,6 +99,7 @@
         + `<span class="be">${b ? T('BEST ' + b.big, { color: C.hot, width: tw }) : ''}</span></button>`;
     }).join('');
     btn($('decaBtn'), `ALL ${NG} IN A ROW`, true);
+    $('decaBest').innerHTML = best[ALL] ? T(`BEST TOTAL ${best[ALL].points}`, { color: C.hot }) : '';
     armReset($('resetAll'), 'RESET ALL RECORDS', () => { resetRecords(); renderMenu(); });
     redraw = renderMenu;
   }
@@ -155,9 +157,10 @@
     const g = RX.games[i], w = cardW('result');
     $('rTitle').innerHTML = T(g.title, { size: 2, color: C.white, width: w });
     $('rBig').innerHTML = T(res.big, { size: 5, color: C.hot, width: w, fit: true }) + T(res.label || '', { color: C.dim });
-    $('rPts').innerHTML = nb ? T('NEW BEST!', { color: '#7dff8a' }) : '';
-    const st = stats(g.id);
+    $('rPts').innerHTML = T(`SCORE ${res.points} / 1000`, { size: 1.5, color: C.white, width: w }) + (nb ? T('NEW BEST!', { color: '#7dff8a' }) : '');
+    const st = deca ? null : stats(g.id);
     const sl = st ? [`BEST    ${st.best}`, `WORST   ${st.worst}`, `AVERAGE ${st.avg}  (${st.n} ${st.n === 1 ? 'PLAY' : 'PLAYS'})`] : [];
+    if (deca) { const tot = deca.results.reduce((a, r) => a + (r ? r.points : 0), 0); sl.push(`RUN TOTAL ${tot}  AFTER ${i + 1}/${NG}`); }
     $('rLines').innerHTML = sl.map(l => T(l, { color: C.white, width: w })).join('')
       + (res.lines || []).filter(Boolean).map(l => T(l, { color: C.ink, width: w })).join('');
     const btns = $('rBtns');
@@ -180,11 +183,13 @@
   function finish(i, res) {
     const g = RX.games[i];
     RX.msg(''); RX.hint(''); RX.hud('');
-    const prev = best[g.id];
-    const nb = !prev || res.points > prev.points;
-    if (nb) { best[g.id] = { points: res.points, big: res.big }; save(); }
-    record(g.id, res);
-    if (deca) deca.results[i] = res.big;
+    let prev = null, nb = false;
+    if (deca) deca.results[i] = { big: res.big, points: res.points };      // a run is scored on its own, apart from single games
+    else {
+      prev = best[g.id]; nb = !prev || res.points > prev.points;
+      if (nb) { best[g.id] = { points: res.points, big: res.big }; save(); }
+      record(g.id, res);
+    }
     hudOn(false);
     renderResult(i, res, prev, nb);
     setTimeout(() => { const b = $('rBtns').firstChild; b && b.focus({ preventScroll: true }); }, 30);
@@ -194,8 +199,19 @@
   function showDeca() {
     show('deca');
     const w = cardW('deca');
-    $('dTitle').innerHTML = T(`ALL ${NG} RESULTS`, { size: 2.5, color: C.white, width: w });
-    $('dLines').innerHTML = RX.games.map((g, i) => `<div class="dl">${T(g.title, { color: C.ink })}${T(deca.results[i] || '---', { color: C.hot })}</div>`).join('');
+    const total = deca.results.reduce((a, r) => a + (r ? r.points : 0), 0);
+    if (!deca.saved) {                                    // record the run once (a redraw must not count it twice)
+      deca.saved = true; deca.prev = best[ALL]; deca.nb = !deca.prev || total > deca.prev.points;
+      if (deca.nb) { best[ALL] = { points: total, big: String(total) }; save(); }
+      record(ALL, { big: String(total) });
+    }
+    const st = stats(ALL);
+    $('dTitle').innerHTML = T(`ALL ${NG} RESULTS`, { size: 2.5, color: C.white, width: w })
+      + T(`TOTAL ${total} / ${NG * 1000}`, { size: 3, color: C.hot, width: w, fit: true })
+      + (deca.nb ? T('NEW BEST!', { color: '#7dff8a' }) : '')
+      + (st ? T(`BEST ${st.best}   WORST ${st.worst}   AVERAGE ${Math.round(parseFloat(st.avg))}  (${st.n} ${st.n === 1 ? 'RUN' : 'RUNS'})`, { color: C.white, width: w }) : '');
+    $('dLines').innerHTML = RX.games.map((g, i) => { const r = deca.results[i];
+      return `<div class="dl">${T(g.title, { color: C.ink })}<span class="dr">${T(r ? r.big : '---', { color: C.white })}${T(r ? String(r.points) : '0', { color: C.hot })}</span></div>`; }).join('');
     uiAction = toMenu; redraw = null;
     attract();
   }

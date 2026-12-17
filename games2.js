@@ -133,8 +133,9 @@ RX.games.push((() => {
     let crashes = 0;
     S.running = true;
     S.eng = RX.engineLoop(80, 0.05, 'sawtooth');
+    let lv = 0;   // difficulty level: only goes up after a clean stop
     for (let k = 0; k < 4; k++) {
-      reset(k);
+      reset(lv);
       RX.trialLabel(`STOP ${k + 1}/4`); RX.msg(''); RX.hint('BRAKE ON THE BRAKE LIGHTS');
       const delay = RX.rnd(4200, 7500);
       if (Math.random() < 0.6) setTimeout(() => { S.blink = 1.6; }, RX.rnd(1500, delay - 1800));
@@ -154,7 +155,7 @@ RX.games.push((() => {
         res.push(r.miss ? { text: 'CRASH' } : { rt: r.rt, crash: true });
       } else {
         RX.msg((r.rt / 1000).toFixed(3) + 's', `STOPPED ${S.gap.toFixed(1)} M SHORT`);
-        res.push({ rt: r.rt });
+        res.push({ rt: r.rt }); lv++;
       }
       await RX.sleep(2400);
     }
@@ -312,11 +313,11 @@ RX.games.push((() => {
     RX.camera.rotation.z = fall * 0.5;
   }
   async function run() {
-    const res = []; let wins = 0, fouls = 0;
+    const res = []; let wins = 0, fouls = 0, lv = 0;   // the rival only gets faster after you beat him
     for (let k = 0; k < 5; k++) {
       reset();
       RX.trialLabel(`DUEL ${k + 1}/5  WIN ${wins}`); RX.hint('SHOOT ON "FIRE!" ONLY');
-      RX.msg('READY', `RIVAL ${(OPP[k] / 1000).toFixed(3)}s`); await RX.sleep(1500); RX.msg('');
+      RX.msg('READY', `RIVAL ${(OPP[lv] / 1000).toFixed(3)}s`); await RX.sleep(1500); RX.msg('');
       let out = null, nf = 0;
       while (!out) {
         const e = await RX.inputWithin(RX.rnd(1000, 2600));
@@ -330,7 +331,7 @@ RX.games.push((() => {
           continue;
         }
         const cueT = await RX.showCue(() => { RX.msg('FIRE!', '', '#ff4b4b'); RX.sfx.click(); });
-        S.drawAt = cueT + OPP[k] - 180; S.fireAt = cueT + OPP[k];
+        S.drawAt = cueT + OPP[lv] - 180; S.fireAt = cueT + OPP[lv];
         const ev = await RX.inputWithin(1500, RX.isPress, cueT);
         out = ev ? { rt: ev.t - cueT } : { rt: 1500 };
       }
@@ -339,8 +340,8 @@ RX.games.push((() => {
         fouls++; S.shot = n; RX.sfx.gun(); S.drawAt = n; S.fireAt = n + 250;
         await RX.sleep(250); RX.sfx.gun(); S.youDead = RX.now(); RX.flash(0.7, 2000, '#c40000');   // shot: the screen goes red
         RX.msg('FOUL', out.why, '#ff4b4b'); res.push({ foul: true, text: 'FOUL' });
-      } else if (out.rt < OPP[k]) {
-        wins++; S.shot = n; S.drawAt = 0; S.fireAt = 0; S.dead = n; RX.sfx.gun();
+      } else if (out.rt < OPP[lv]) {
+        wins++; lv++; S.shot = n; S.drawAt = 0; S.fireAt = 0; S.dead = n; RX.sfx.gun();
         RX.msg('WIN', `${(out.rt / 1000).toFixed(3)}s`); res.push({ rt: out.rt, ok: true });
       } else {
         RX.sfx.gun(); RX.flash(0.7, 2000, '#c40000'); S.youDead = RX.now(); if (out.rt < 1500) S.shot = n;   // shot: the screen goes red
@@ -865,7 +866,7 @@ RX.games.push((() => {
   async function run() {
     const crowd = RX.crowdLoop(0.06);
     S.hits = 0; S.ko = null; S.win = 0; S.punches = [];
-    let n = 0, dodges = 0, round = 1, base = 1, fastest = null, bit = 0;
+    let n = 0, dodges = 0, round = 1, base = 1, fastest = null, bit = 0, lv = 0;   // lv: clean slips so far (speed only rises with them)
     const rts = [];
     const label = () => { RX.trialLabel(`ROUND ${round}`); RX.hud(`SLIPPED ${dodges}<br>HITS ${S.hits}/3`); };
     label(); RX.hint('SLIP TOWARD THE PUNCHING HAND');
@@ -878,6 +879,7 @@ RX.games.push((() => {
         label(); RX.msg(`ROUND ${round}`); RX.say('ROUND ' + (NUM[round] || '')); await RX.sleep(900); bell(1); RX.msg('BOX!'); RX.say('BOX'); await RX.sleep(600); RX.msg('');
       }
       // from the 7th punch on he sometimes throws the one-two: jab, then the straight right as the jab comes back
+      const hits0 = S.hits;
       const seq = n > 6 && Math.random() < 0.3 ? ['jab', 'straight'] : [Math.random() < (n < 4 ? 0.65 : 0.5) ? 'jab' : 'straight'];
       for (let pi = 0; pi < seq.length; pi++) {
       const two = pi > 0, jab = seq[pi] === 'jab';
@@ -885,7 +887,7 @@ RX.games.push((() => {
       // a small, short tell; difficulty comes from the punch speed. Time to react from the first move:
       // jab 530 ms / straight 590 ms at the start, down to 260 / 300 ms
       const tell = two ? 80 : jab ? 110 : 120, strike = Math.round(Math.max(jab ? 220 : 250, base * (jab ? 490 : 540))), dur = tell + strike;
-      const delay = two ? 30 : Math.max(350, RX.rnd(600, 1400) - Math.min(350, n * 20));
+      const delay = two ? 30 : Math.max(350, RX.rnd(600, 1400) - Math.min(350, lv * 20));
       S.feint = null;
       let feintAt = null;
       if (!two && n > 3 && delay > 700 && Math.random() < 0.35) feintAt = RX.now() + RX.rnd(250, delay - 350);
@@ -928,7 +930,7 @@ RX.games.push((() => {
       }
       break;   // a hit ends the combination
       }
-      base *= 0.95;
+      if (S.hits === hits0) { base *= 0.95; lv++; }   // faster only after a clean slip
       label();
       await RX.sleep(S.hits >= 3 ? 250 : 650);
       if (S.hits < 3) RX.msg('');
