@@ -94,14 +94,14 @@
 
   function renderMenu() {
     show('menu');
-    // logo: refle + big red X (after the X Games); right of the X, GAMES on top and a small "ion" on the baseline
+    // logo: refle + big red X (after the X Games); right of the X, GAMES on a white label on top and a small "ion" on the baseline
     {
       const u = PX.unit(), w = cardW('menu'), XS = 1.8, SM = 0.5;
       const need = PX.measure('refle') + PX.measure('X') * XS + PX.measure('GAMES') * SM + 6;
       const k = Math.max(1, Math.min(Math.round(4 * u), Math.floor(w / need)));
-      const P = (t, f, c) => T(t, { size: k * f / u, color: c });
+      const P = (t, f, c, sh) => T(t, { size: k * f / u, color: c, shadow: sh });
       $('mTitle').innerHTML = `<div class="logo">${P('refle', 1, C.white)}${P('X', XS, C.red)}`
-        + `<div class="logoR">${P('GAMES', SM, C.ink)}${P('ion', SM, C.white)}</div></div>`;
+        + `<div class="logoR"><span class="games">${P('GAMES', SM, C.dark, false)}</span>${P('ion', 0.34, C.white)}</div></div>`;
     }
     const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
     $('grid').innerHTML = RX.games.map((g, i) => {
