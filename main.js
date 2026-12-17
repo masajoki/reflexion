@@ -94,17 +94,17 @@
 
   function renderMenu() {
     show('menu');
-    // logo: refle + big red X (after the X Games); then a small "ion" and GAMES on a white label, all on one baseline
+    // logo: refle + big red X (after the X Games); then "ion" and GAMES on a white label, all on one baseline
     {
       const u = PX.unit(), w = cardW('menu'), XS = 1.8, SM = 0.5;
-      const need = PX.measure('refle') + PX.measure('X') * XS + PX.measure('GAMES') * SM + 6;
+      const need = PX.measure('refle') + PX.measure('ion') + PX.measure('X') * XS + PX.measure('GAMES') * SM + 8;
       const k = Math.max(1, Math.min(Math.round(3.2 * u), Math.floor(w * 0.8 / need)));
       // letters end on dot row 8 of each text image (below are descender space and the shadow),
       // so pull every piece down by those 3 dots at its own size: then the letters themselves share one baseline
       const P = (t, f, c, sh) => T(t, { size: k * f / u, color: c, shadow: sh });
       const B = (t, f, c) => P(t, f, c).replace('<img ', `<img style="margin-bottom:-${3 * Math.max(1, Math.round(k * f))}px" `);
       $('mTitle').innerHTML = `<div class="logo">${B('refle', 1, C.white)}${B('X', XS, C.red)}`
-        + `${B('ion', 0.34, C.white)}<span class="games">${P('GAMES', SM, C.dark, false)}</span></div>`;
+        + `${B('ion', 1, C.white)}<span class="games">${P('GAMES', SM, C.dark, false)}</span></div>`;
     }
     const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
     $('grid').innerHTML = RX.games.map((g, i) => {
