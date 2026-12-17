@@ -45,6 +45,19 @@
     if (id) { delete best[id]; delete hist[id]; } else { best = {}; hist = {}; }
     save(); saveHist();
   }
+  // share a result: the phone's share sheet where there is one, otherwise a post on X
+  const SITE = 'https://reflexion.jokijoki.com';
+  function shareBtn(el, text) {
+    btn(el, 'SHARE');
+    el.onclick = async () => {
+      RX.audio();
+      const full = `${text}\n#refleXionGames`;
+      if (navigator.share) { try { await navigator.share({ text: full, url: SITE }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+      const u = `https://x.com/intent/post?text=${encodeURIComponent(full)}&url=${encodeURIComponent(SITE)}`;
+      const w = window.open(u, '_blank', 'noopener');
+      if (!w) { try { await navigator.clipboard.writeText(`${full}\n${SITE}`); btn(el, 'COPIED'); setTimeout(() => btn(el, 'SHARE'), 1500); } catch (e) { } }
+    };
+  }
   // a reset needs a second press: the first one asks
   function armReset(el, label, onReset) {
     let armed = false;
@@ -90,7 +103,6 @@
       $('mTitle').innerHTML = `<div class="logo">${P('refle', 1, C.white)}${P('X', XS, C.red)}${P('ion', 1, C.white)}</div>`
         + `<div class="logo2">${P('GAMES', 0.5, C.ink)}</div>`;
     }
-    $('mSub').innerHTML = T(`${WORD[NG]} reflex games. Pick one, or play them all.`, { color: C.blue, width: cardW('menu') });
     const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
     $('grid').innerHTML = RX.games.map((g, i) => {
       const b = best[g.id];
@@ -171,8 +183,9 @@
       const next = () => last ? showDeca() : openGame(i + 1);
       $('nx').onclick = next; uiAction = next;
     } else {
-      btns.innerHTML = '<button id="rt" class="pri" type="button"></button><button id="qm" type="button"></button><button id="rr" type="button"></button>';
+      btns.innerHTML = '<button id="rt" class="pri" type="button"></button><button id="qm" type="button"></button><button id="rs" type="button"></button><button id="rr" type="button"></button>';
       btn($('rt'), 'AGAIN', true); btn($('qm'), 'MENU');
+      shareBtn($('rs'), `refleXion Games  ${g.title}  ${res.big}  SCORE ${res.points}`);
       armReset($('rr'), 'RESET', () => { resetRecords(g.id); const ua = uiAction; renderResult(i, res, null, false); uiAction = ua; });
       const again = () => openGame(i);
       $('rt').onclick = () => { RX.audio(); again(); }; uiAction = again;
@@ -212,6 +225,7 @@
       + (st ? T(`BEST ${st.best}   WORST ${st.worst}   AVERAGE ${Math.round(parseFloat(st.avg))}  (${st.n} ${st.n === 1 ? 'RUN' : 'RUNS'})`, { color: C.white, width: w }) : '');
     $('dLines').innerHTML = RX.games.map((g, i) => { const r = deca.results[i];
       return `<div class="dl">${T(g.title, { color: C.ink })}<span class="dr">${T(r ? r.big : '---', { color: C.white })}${T(r ? String(r.points) : '0', { color: C.hot })}</span></div>`; }).join('');
+    shareBtn($('dShare'), `refleXion Games  ALL ${NG}  TOTAL ${total}`);
     uiAction = toMenu; redraw = null;
     attract();
   }
