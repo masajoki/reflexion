@@ -11,7 +11,7 @@ const RX = (() => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1);
   const INTERNAL_H = 216;
-  let scene = new THREE.Scene();
+  let scene = new THREE.Scene(), sky = null;
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 900);
 
   function resize() {
@@ -95,7 +95,7 @@ const RX = (() => {
     const p = skyGeo.attributes.position;
     for (let i = 0; i < p.count; i++) { const t = Math.max(0, p.getY(i) / 700); const c = hz.clone().lerp(top, Math.pow(t, 0.6)); sc.push(c.r, c.g, c.b); }
     skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
-    scene.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
+    sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })); scene.add(sky);   // follows the camera (see the frame loop): a drive of more than 700 m used to leave it
     if (o.fog !== false) scene.fog = new THREE.Fog(o.fogColor ?? o.skyHz ?? 0xa9d4f5, o.fogNear ?? 60, o.fogFar ?? 320);
     scene.add(new THREE.HemisphereLight(o.hemiSky ?? 0xdfefff, o.hemiGround ?? 0x5a4a30, o.hemi ?? 0.75));
     const sun = new THREE.DirectionalLight(o.sunColor ?? 0xfff3d6, o.sun ?? 0.85); sun.position.set(...(o.sunPos || [-40, 80, 60])); scene.add(sun);
@@ -354,7 +354,7 @@ const RX = (() => {
     const cues = cueQ; cueQ = [];
     for (const c of cues) c.fn();
     if (update) update(dt, t / 1000);
-    renderer.render(scene, camera);
+    if (sky) sky.position.set(camera.position.x, 0, camera.position.z); renderer.render(scene, camera);
     if (RX.afterRender) RX.afterRender(renderer);   // a game can draw a second view (an inset) on top
     if (cues.length) { const tt = now(); for (const c of cues) c.res(c.audioCue ? tt + outLatency() : tt); if (RX.onCueShown) RX.onCueShown(); }
     requestAnimationFrame(frame);

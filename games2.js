@@ -13,56 +13,60 @@ RX.games.push((() => {
   // the closest point of your surges onto his bumper, stop after stop, with no end: 18% closer every clean stop.
   // Your foot stays flat until you brake, so a reaction rt costs about 4.25 rt^2 (him slowing while you don't)
   // + (8.5 rt)^2 / 7 (your harder brakes catching up) = 14.6 rt^2 m. The reaction you can afford shrinks each time:
-  // 4 m ~0.52 s, 2.2 m ~0.39 s, 1.2 m ~0.29 s, 0.67 m ~0.21 s, 0.37 m ~0.16 s ...
-  const TARGET = lv => Math.max(0.05, 4 * Math.pow(0.82, lv));
-  const SURGE = 0.75;   // you lunge up to the target and drop back to target + 2 * SURGE, again and again
+  // 2.5 m ~0.41 s, 1.7 m ~0.34 s, 1.1 m ~0.28 s, 0.76 m ~0.23 s, 0.51 m ~0.19 s, 0.35 m ~0.15 s ...
+  const TARGET = lv => Math.max(0.05, 2.5 * Math.pow(0.82, lv));
+  const SURGE = 0.5;   // you lunge up to the target and drop back to target + 2 * SURGE, again and again
   const START_GAP = 20;
-  // the car ahead: a rear-engined sports coupe in the 911 mould - long sloping fastback, wide rear hips,
-  // a full-width light bar across the tail and a small ducktail. Faces -z; its tail (+z) is toward you.
+  // the car ahead: a rear-engined coupe built to the published Porsche 911 (992) Carrera figures
+  // (length 4519, width 1852, height ~1300, wheelbase 2450, track 1590 / 1555 mm; tyres 245/35 R20, 305/30 R21)
+  // and heights measured off a rear three-quarter photo (scaled by the 716 mm rear tyre): deck lip ~0.91 m,
+  // tail-lamp line ~0.75 m, plate ~0.46 m, exhausts ~0.28 m, diffuser ~0.14 m.
+  // Tail lamps are two separate lamps (no light bar). Centre at the origin, nose to -z, tail (+z) toward you.
   function coupe(color) {
     const g = group(), M = RX.mat(color), GLASS = 0x1a2233, BLK = 0x16171a;
-    G.loft([   // body: nose to tail, hips wider than the front wings
-      { z: -2.15, w: 1.6, t: 0.6, b: 0.2, c: 0.16 },
-      { z: -1.55, w: 1.8, t: 0.74, b: 0.16, c: 0.14 },
-      { z: -0.5, w: 1.79, t: 0.76, b: 0.16, c: 0.1 },
-      { z: 0.7, w: 1.88, t: 0.8, b: 0.16, c: 0.14 },
-      { z: 1.6, w: 1.9, t: 0.82, b: 0.18, c: 0.16 },
-      { z: 2.12, w: 1.8, t: 0.8, b: 0.26, c: 0.16 },
+    G.loft([   // body, nose to tail (front axle z -1.27, rear axle z +1.18)
+      { z: -2.26, w: 1.62, t: 0.55, b: 0.2, c: 0.14 },
+      { z: -2.0, w: 1.76, t: 0.66, b: 0.15, c: 0.14 },
+      { z: -1.27, w: 1.8, t: 0.76, b: 0.15, c: 0.12 },
+      { z: -0.55, w: 1.8, t: 0.84, b: 0.15, c: 0.1 },
+      { z: 0.4, w: 1.8, t: 0.9, b: 0.15, c: 0.1 },
+      { z: 1.18, w: 1.852, t: 0.92, b: 0.16, c: 0.14 },
+      { z: 1.9, w: 1.84, t: 0.92, b: 0.17, c: 0.16 },
+      { z: 2.26, w: 1.78, t: 0.9, b: 0.2, c: 0.16 },
     ], M, g);
-    G.loft([   // cabin: steep screen, round roof, long slope down to the tail
-      { z: -0.55, w: 1.5, t: 0.77, b: 0.7, c: 0.02 },
-      { z: -0.05, w: 1.32, t: 1.27, b: 0.7, c: 0.3 },
-      { z: 0.55, w: 1.3, t: 1.3, b: 0.7, c: 0.3 },
-      { z: 1.45, w: 1.36, t: 0.98, b: 0.7, c: 0.22 },
-      { z: 2.0, w: 1.5, t: 0.85, b: 0.7, c: 0.12 },
+    G.loft([   // greenhouse: raked screen, roof peak 1.29 m, the long fastback down to the deck
+      { z: -0.55, w: 1.4, t: 0.86, b: 0.82, c: 0.02 },
+      { z: -0.05, w: 1.24, t: 1.24, b: 0.82, c: 0.22 },
+      { z: 0.25, w: 1.2, t: 1.29, b: 0.82, c: 0.24 },
+      { z: 0.75, w: 1.2, t: 1.24, b: 0.82, c: 0.24 },
+      { z: 1.6, w: 1.3, t: 0.98, b: 0.82, c: 0.16 },
+      { z: 2.05, w: 1.4, t: 0.92, b: 0.82, c: 0.08 },
     ], M, g);
-    // rear window on the slope, side glass
-    const rw = box(1.0, 0.02, 0.86, GLASS, 0, 1.15, 1.02, g); rw.rotation.x = Math.atan2(1.3 - 0.98, 1.45 - 0.55);
-    for (const s of [-1, 1]) { const sg = box(0.02, 0.3, 1.1, GLASS, s * 0.62, 1.0, 0.35, g); sg.rotation.z = s * 0.28; }
-    box(1.42, 0.05, 0.26, color, 0, 0.87, 1.98, g);                        // ducktail lip
-    box(0.9, 0.02, 0.3, BLK, 0, 0.84, 1.7, g);                             // engine-lid grille
-    box(1.86, 0.2, 0.08, BLK, 0, 0.32, 2.14, g);                          // rear bumper / diffuser
-    for (const s of [-1, 1]) RX.cyl(0.045, 0.1, 0x8a8d94, s * 0.18, 0.3, 2.18, g, 8).rotation.x = Math.PI / 2;   // exhausts
-    const plate = RX.sign('REFLEX', 0.5, 0.12, { bg: '#f1f1f1', fg: '#1d1d22', w: 96, h: 24 }, g); plate.position.set(0, 0.52, 2.16);
-    const tl = [], ind = [], glow = [];
-    const lamp = (w, h, x, y) => box(w, h, 0.04, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), x, y, 2.16, g);
-    tl.push(lamp(1.2, 0.045, 0, 0.74));                                    // full-width light bar
-    for (const x of [-0.72, 0.72]) {
-      tl.push(lamp(0.3, 0.1, x, 0.74));
-      ind.push(box(0.1, 0.1, 0.04, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), x + (x < 0 ? -0.2 : 0.2), 0.74, 2.15, g));
-      const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.32), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-      gw.position.set(x, 0.74, 2.2); gw.visible = false; g.add(gw); glow.push(gw);
+    const rw = box(1.0, 0.02, 0.84, GLASS, 0, 1.12, 1.2, g); rw.rotation.x = Math.atan2(1.24 - 0.98, 1.6 - 0.75);   // rear window on the slope
+    for (const s of [-1, 1]) {   // door glass, B-pillar, rear quarter glass
+      for (const [z, L, gl] of [[0.02, 1.0, GLASS], [0.6, 0.12, color], [0.95, 0.55, GLASS]]) { const sg = box(0.04, 0.24, L, gl, s * 0.63, 1.04, z, g); sg.rotation.z = s * 0.3; }
     }
-    { const gw = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.12), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
-      gw.position.set(0, 0.74, 2.2); gw.visible = false; g.add(gw); glow.push(gw); }
-    tl.push(box(0.4, 0.03, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), 0, 0.9, 2.1, g));   // third brake light in the ducktail
-    for (const [x, z] of [[-0.82, -1.35], [0.82, -1.35], [-0.86, 1.3], [0.86, 1.3]]) { const w = cyl(z > 0 ? 0.34 : 0.32, z > 0 ? 0.3 : 0.24, 0x1b1b1f, x, z > 0 ? 0.34 : 0.32, z, g, 12); w.rotation.z = Math.PI / 2; }
+    box(0.8, 0.02, 0.28, BLK, 0, 0.935, 1.78, g);                          // engine-lid grille
+    box(1.5, 0.04, 0.2, color, 0, 0.93, 2.16, g);                         // ducktail lip
+    box(1.5, 0.14, 0.08, BLK, 0, 0.21, 2.24, g);                          // diffuser
+    for (const s of [-1, 1]) RX.cyl(0.05, 0.1, 0x8a8d94, s * 0.38, 0.28, 2.26, g, 8).rotation.x = Math.PI / 2;   // exhausts
+    for (const s of [-1, 1]) box(0.16, 0.03, 0.02, 0x5a0a0a, s * 0.62, 0.34, 2.265, g);                          // reflectors
+    const plate = RX.sign('REFLEX', 0.52, 0.11, { bg: '#f1f1f1', fg: '#1d1d22', w: 96, h: 24 }, g); plate.position.set(0, 0.46, 2.27);
+    const tl = [], ind = [], glow = [];
+    for (const s of [-1, 1]) {
+      tl.push(box(0.36, 0.07, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), s * 0.58, 0.75, 2.265, g));
+      ind.push(box(0.1, 0.07, 0.03, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), s * 0.82, 0.75, 2.26, g));
+      const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.28), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      gw.position.set(s * 0.58, 0.75, 2.3); gw.visible = false; g.add(gw); glow.push(gw);
+    }
+    tl.push(box(0.4, 0.03, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), 0, 0.955, 1.93, g));   // third brake light at the grille
+    for (const [x, z, r, w] of [[-0.795, -1.27, 0.34, 0.245], [0.795, -1.27, 0.34, 0.245], [-0.775, 1.18, 0.358, 0.305], [0.775, 1.18, 0.358, 0.305]]) { const wh = cyl(r, w, 0x1b1b1f, x, r, z, g, 14); wh.rotation.z = Math.PI / 2; }
     return { g, tl, ind, glow };
   }
   function build() {
     RX.newScene({ skyTop: 0x2a6fdb, skyHz: 0xbfe3ff, fogFar: 380 });
     RX.terrain({ size: 3000, seg: 70, colors: [0x5aa844, 0x7cbf4a, 0x4f9a3a, 0x8fc455], height: (x, z) => Math.abs(x) < 50 ? -0.05 : Math.min(30, (Math.abs(x) - 50) * 0.12) * (0.6 + 0.4 * Math.sin(z * 0.01 + x * 0.02)) });   // flat for 50 m each side: the mesh is coarse, a slope any nearer pokes through the road
-    G.mountains(560, 16);
+    S.mtn = G.mountains(560, 16);   // the drive covers 840 m: the ring rides along with you (driving through it blacked the screen out)
     box(8, 0.04, 2800, 0x45474d, 0, 0.0, -1200);
     box(0.15, 0.05, 2800, 0xf1f1f1, -3.7, 0.03, -1200); box(0.15, 0.05, 2800, 0xf1f1f1, 3.7, 0.03, -1200);
     for (let k = 0; k < 420; k++) {
@@ -75,75 +79,102 @@ RX.games.push((() => {
       if (k % 70 === 10) { box(0.2, 5, 0.2, 0x8a8f99, 6.5, 2.5, z); RX.sign(['DON\'T', 'TAILGATE'], 3, 1.4, { bg: '#2a7a3a', fg: '#fff', w: 192, h: 96 }).position.set(6.5, 4.4, z + 0.12); }
     }
     S.lead = coupe(0x2f6fd0);
-    // our car: a left-hand-drive open two-seater, built around the driver's eye (camera space; the car points to -z).
-    // You sit on the left, so the car's centre line is CX to your right. Overhead: only the windscreen frame and mirror.
-    const c = RX.camera, V3 = (x, y, z) => new THREE.Vector3(x, y, z), DK = 0x23252b, RED = RX.mat(0xd62828), CX = 0.38;
-    // front: low bonnet between two raised wings with the headlamps on top; hinged at the screen so it can fold up
-    S.hood = group(CX, 0, -0.96, c);
-    G.loft([{ z: 0.02, w: 1.76, t: -0.48, b: -0.8, c: 0.04 }, { z: -1.56, w: 1.66, t: -0.62, b: -0.8, c: 0.06 }], RED, S.hood);   // solid nose under it all: no daylight through the wings
-    G.loft([{ z: 0, w: 1.1, t: -0.4, b: -0.5, c: 0.01 }, { z: -1.56, w: 0.95, t: -0.56, b: -0.66, c: 0.01 }], RED, S.hood);
-    for (const s of [-1, 1]) {
-      G.loft([{ x: s * 0.66, z: 0, w: 0.42, t: -0.34, b: -0.5, c: 0.1 }, { x: s * 0.67, z: -1.2, w: 0.44, t: -0.36, b: -0.56, c: 0.12 }, { x: s * 0.63, z: -1.56, w: 0.34, t: -0.48, b: -0.66, c: 0.1 }], RED, S.hood);
-      const hl = RX.cyl(0.11, 0.03, 0xe8eef5, s * 0.66, -0.365, -1.3, S.hood, 12); hl.rotation.x = -0.25;   // round lamp seen from above
+    // our car: a left-hand-drive open two-seater built to the Mazda MX-5 (ND) package, in camera space (eye at the
+    // origin, the car points to -z). Published: length 3915, width 1735, height 1235 (hood up), wheelbase 2310,
+    // track 1495 mm, front headroom 950 mm, shoulder room 1325 mm. Measured off a side photo (scaled by the 616 mm
+    // tyre): door tops ~0.83 m, windscreen top ~1.17 m, front wings ~0.80 m. From those: hip point ~0.36 m up,
+    // eye ~1.00 m up (so the camera rides at 1.0 m); the driver sits 0.33 m left of the centre line (CX);
+    // the cowl is 0.95 m ahead of the eye, the nose 2.73 m. Interior layout from an ND cockpit photo: one dash
+    // running door to door, cowl over three round dials, round vents at the ends, body-colour door tops.
+    const c = RX.camera, V3 = (x, y, z) => new THREE.Vector3(x, y, z), DK = 0x1f2024, RED = RX.mat(0xd62828), CX = 0.33, GND = -1.0;
+    // bonnet and front wings, hinged at the cowl so the crash can fold them up. Hood-group y is eye y + 0.15.
+    S.hood = group(CX, -0.15, -0.95, c);
+    const H = (secs, x = 0) => G.loft(secs.map(q => ({ ...q, x, t: q.t + 0.15, b: q.b + 0.15 })), RED, S.hood);   // sections run nose to tail
+    H([{ z: -1.78, w: 1.6, t: -0.45, b: -0.75, c: 0.1 }, { z: -0.43, w: 1.72, t: -0.22, b: -0.75, c: 0.04 }]);    // solid underbody up to the firewall: no daylight
+    H([{ z: -1.78, w: 1.1, t: -0.42, b: -0.5, c: 0.02 }, { z: -1.0, w: 1.12, t: -0.27, b: -0.4, c: 0.02 }, { z: -0.43, w: 1.1, t: -0.207, b: -0.35, c: 0.02 }]);   // bonnet, back to the firewall (behind it is hidden under the cowl)
+    for (const s of [-1, 1]) {   // wings: highest over the front wheels (front axle 1.95 m ahead of the eye = z -1.0 here)
+      H([{ z: -1.78, w: 0.28, t: -0.36, b: -0.62, c: 0.08 }, { z: -1.0, w: 0.33, t: -0.2, b: -0.62, c: 0.1 }, { z: -0.43, w: 0.32, t: -0.18, b: -0.42, c: 0.1 }], s * 0.71);   // ends at the firewall, out of the footwell
+      box(0.24, 0.05, 0.1, 0xe8eef5, s * 0.68, -0.4 + 0.15, -1.72, S.hood);                                // headlamp
     }
-    // scuttle and dashboard (shallow, so the footwell below stays open)
-    box(1.9, 0.2, 0.62, DK, CX, -0.5, -0.68, c);
-    box(1.6, 0.04, 0.06, 0x111214, CX, -0.42, -0.975, c);                                 // wiper cowl
-    // low windscreen frame: two A-pillars and a thin top rail, nothing above it
-    for (const s of [-1, 1]) {
-      G.rod(V3(CX + s * 0.74, -0.4, -0.98), V3(CX + s * 0.68, 0.16, -0.72), 0.05, DK, c);
-      box(0.09, 0.05, 1.5, 0xd62828, CX + s * 0.86, -0.4, -0.25, c);                        // door tops, body colour
-      box(0.05, 0.62, 1.5, 0x3a1c1c, CX + s * 0.83, -0.73, -0.25, c);                     // door trim panels down to the floor
-      box(0.05, 0.1, 0.5, 0x2a1414, CX + s * 0.8, -0.52, -0.25, c);                       // armrest
-    }
-    box(1.4, 0.04, 0.05, DK, CX, 0.17, -0.72, c);                                          // top rail
-    box(0.2, 0.06, 0.025, 0x15161a, CX, 0.11, -0.7, c); box(0.18, 0.045, 0.005, 0x9fb7d0, CX, 0.11, -0.686, c);   // mirror
-    // windscreen crack, on the glass plane, shown on a crash
-    S.crack = group(); c.add(S.crack); S.crack.position.set(CX - 0.1, -0.1, -0.82); S.crack.rotation.x = -0.45;
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + Math.random() * 0.3, L = 0.15 + Math.random() * 0.25; const b = box(L, 0.006, 0.003, new THREE.MeshBasicMaterial({ color: 0xe8f4ff }), Math.cos(a) * L / 2, Math.sin(a) * L / 2, 0, S.crack); b.rotation.z = a; }
+    // windscreen frame (black), wiper cowl, mirror hanging from the header
+    box(1.34, 0.03, 0.08, 0x111214, CX, -0.14, -0.97, c);
+    // (side photo: header ~0.6 m ahead of the eye, 0.17 m above it; slim frame)
+    for (const s of [-1, 1]) G.rod(V3(CX + s * 0.68, -0.14, -0.95), V3(CX + s * 0.6, 0.17, -0.6), 0.045, DK, c);
+    box(1.22, 0.04, 0.06, DK, CX, 0.175, -0.6, c);
+    box(0.02, 0.05, 0.02, DK, CX, 0.14, -0.61, c);
+    box(0.24, 0.07, 0.03, 0x15161a, CX, 0.1, -0.62, c); box(0.22, 0.055, 0.005, 0x9fb7d0, CX, 0.1, -0.604, c);
+    // windscreen crack, on the glass plane (base z -0.95 y -0.14, header z -0.6 y 0.17), shown on a crash
+    S.crack = group(); c.add(S.crack); S.crack.position.set(CX - 0.15, 0.0, -0.78); S.crack.rotation.x = -0.85;
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + Math.random() * 0.3, L = 0.12 + Math.random() * 0.2; const b = box(L, 0.006, 0.003, new THREE.MeshBasicMaterial({ color: 0xe8f4ff }), Math.cos(a) * L / 2, Math.sin(a) * L / 2, 0, S.crack); b.rotation.z = a; }
     S.crack.visible = false;
-    // instrument binnacle: three round dials, the big rev counter in the middle
-    box(0.52, 0.12, 0.18, 0x1a1b20, 0, -0.31, -0.66, c);
+    // dashboard, door to door (inner door panels at CX +- 0.66): top from the cowl back to z -0.6, face down to knee height
+    box(1.32, 0.05, 0.24, 0x26282d, CX, -0.17, -0.84, c);                 // top
+    box(1.32, 0.28, 0.24, DK, CX, -0.32, -0.84, c);                       // body
+    box(1.32, 0.28, 0.03, 0x2b2d33, CX, -0.31, -0.72, c);                 // face
+    box(1.32, 0.06, 0.14, DK, CX, -0.43, -0.78, c);                       // lower edge (knee clearance below)
+    for (const s of [-1, 1]) { const v = RX.cyl(0.042, 0.03, 0x8a8d94, CX + s * 0.57, -0.25, -0.705, c, 12); v.rotation.x = Math.PI / 2; RX.cyl(0.032, 0.032, 0x111214, CX + s * 0.57, -0.25, -0.702, c, 12).rotation.x = Math.PI / 2; }   // round vents at the ends
+    // instrument cowl over three round dials (rev counter in the middle), seen through the wheel
+    box(0.42, 0.035, 0.14, 0x1a1b20, 0, -0.14, -0.74, c);
     S.needles = [];
-    for (const [gx, r, live] of [[-0.15, 0.055, 1], [0, 0.072, 1], [0.15, 0.055, 0]]) {
-      const gg = group(gx, -0.315, -0.567, c); gg.rotation.x = -0.25;
+    for (const [gx, r, live] of [[-0.11, 0.045, 0], [0, 0.055, 1], [0.11, 0.045, 1]]) {
+      const gg = group(gx, -0.23, -0.695, c); gg.rotation.x = -0.1;   // just proud of the dash face
+      RX.cyl(r + 0.006, 0.008, 0x8a8d94, 0, 0, -0.002, gg, 16).rotation.x = Math.PI / 2;   // chrome bezel
       RX.cyl(r, 0.01, 0x0c0d10, 0, 0, 0, gg, 16).rotation.x = Math.PI / 2;
-      for (let i = 0; i <= 10; i++) { const a = 2.2 - i * 0.44, tk = box(0.004, i % 2 ? 0.01 : 0.016, 0.002, RX.basic(gx ? 0xf1f1f1 : 0xf6e33a), Math.sin(-a) * -(r - 0.012), Math.cos(a) * (r - 0.012), 0.007, gg); tk.rotation.z = a; }
-      const nd = group(0, 0, 0.009, gg); box(0.005, r - 0.014, 0.002, RX.basic(0xff3a20), 0, (r - 0.014) / 2, 0, nd);
+      for (let i = 0; i <= 10; i++) { const a = 2.2 - i * 0.44, tk = box(0.004, i % 2 ? 0.008 : 0.014, 0.002, RX.basic(0xf1f1f1), Math.sin(-a) * -(r - 0.01), Math.cos(a) * (r - 0.01), 0.007, gg); tk.rotation.z = a; }
+      const nd = group(0, 0, 0.009, gg); box(0.004, r - 0.012, 0.002, RX.basic(0xff3a20), 0, (r - 0.012) / 2, 0, nd);
       if (live) S.needles.push(nd); else nd.rotation.z = 0.4;
     }
-    S.needle = S.needles[0];
-    // steering wheel in front of you: rim, three spokes, hub, column
+    S.needle = S.needles[1];
+    // doors: body-colour tops at 0.83 m, trimmed inside down to the floor
+    for (const s of [-1, 1]) {
+      box(0.1, 0.04, 1.3, 0xd62828, CX + s * 0.71, -0.17, -0.3, c);      // door top (ND: a slim body-colour cap)
+      box(0.03, 0.65, 1.3, 0x2e2f35, CX + s * 0.66, -0.515, -0.3, c);
+      box(0.06, 0.05, 0.5, 0x232428, CX + s * 0.63, -0.4, -0.2, c);       // armrest
+      box(0.015, 0.035, 0.1, 0x8a8d94, CX + s * 0.64, -0.3, -0.55, c);    // handle
+    }
+    // centre console between the seats, gear lever
+    box(0.2, 0.3, 0.5, DK, CX, -0.7, -0.35, c);                          // armrest part, between the seats
+    box(0.2, 0.12, 0.8, DK, CX, -0.78, -0.98, c);                        // transmission tunnel ahead of it, down by the feet
+    RX.cyl(0.012, 0.14, 0x111214, CX, -0.51, -0.2, c, 6); RX.cyl(0.03, 0.04, 0x15161a, CX, -0.43, -0.2, c, 8);
+    // steering wheel, 0.34 m across, 0.6 m ahead of the eye and 0.32 m below it
     S.arms = [];
-    const sw = group(0, -0.42, -0.4, c); sw.rotation.x = -0.45;
-    sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 6, 18), RX.mat(0x141417)));
-    for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = box(0.16, 0.03, 0.015, 0x2a2c31, Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0, sw); sp.rotation.z = a; }
+    const sw = group(0, -0.32, -0.6, c); sw.rotation.x = -0.4;
+    sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.017, 6, 18), RX.mat(0x141417)));
+    for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = box(0.15, 0.026, 0.013, 0x9a9da4, Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0, sw); sp.rotation.z = a; }
     RX.cyl(0.055, 0.04, 0x2a2c31, 0, 0, 0.01, sw, 10).rotation.x = Math.PI / 2;
     RX.cyl(0.035, 0.25, 0x1a1b20, 0, 0, -0.13, sw, 8).rotation.x = Math.PI / 2;
     S.wheel = sw;
-    // your hands on the wheel at ten to two, forearms running down out of view
+    // your hands at ten to two, forearms back down to the elbows
     const SKIN = 0xd9a77e, SLEEVE = 0x2b3a55;
     for (const s of [-1, 1]) {
-      const an = s * 0.85, hp = V3(Math.sin(an) * 0.18, Math.cos(an) * 0.18, 0.0);
-      const h = box(0.065, 0.1, 0.075, SKIN, hp.x, hp.y, hp.z + 0.02, sw); h.rotation.z = -an;
-      (S.arms = S.arms || []).push({ m: box(0.09, 1, 0.09, SLEEVE, 0, 0, 0, c), wrist: V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07), elbow: V3(s * 0.32, -0.95, 0.05) });
+      const an = s * 0.85, hp = V3(Math.sin(an) * 0.17, Math.cos(an) * 0.17, 0.0);
+      const h = box(0.06, 0.09, 0.07, SKIN, hp.x, hp.y, hp.z + 0.02, sw); h.rotation.z = -an;
+      S.arms.push({ m: box(0.09, 1, 0.09, SLEEVE, 0, 0, 0, c), wrist: V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07), elbow: V3(s * 0.26, -0.62, -0.2) });
     }
-    // footwell under the dash (the car's floor is about 1 m below your eyes): pedals, legs and shoes,
-    // seen through a TV-style pedal cam in the corner
-    const fw = group(0, 0, 0, c), FL = -0.98, WALL = 0x303238;
-    box(0.95, 0.03, 1.1, 0x2c2d33, 0, FL, -0.45, fw);                                    // floor mat
-    const tb = box(0.95, 0.45, 0.03, WALL, 0, FL + 0.17, -0.98, fw); tb.rotation.x = -0.6;   // toe board
-    box(0.03, 0.6, 1.1, WALL, -0.47, FL + 0.3, -0.45, fw); box(0.03, 0.6, 1.1, WALL, 0.47, FL + 0.3, -0.45, fw);   // door side, tunnel
-    box(0.95, 0.03, 0.7, WALL, 0, FL + 0.6, -0.7, fw);                                   // underside of the dash
-    box(0.09, 0.03, 0.22, 0x3a3c42, -0.3, FL + 0.05, -0.8, fw);                          // dead pedal
-    const pedal = (x, w, h, col) => { const pv = group(x, FL + 0.36, -0.84, fw); RX.cyl(0.012, 0.24, 0x55585f, 0, -0.12, 0, pv, 6); box(w, h, 0.025, col, 0, -0.25, 0.015, pv); return pv; };
-    S.gasP = pedal(0.17, 0.07, 0.16, 0xc4c8d0);        // throttle: long and narrow
-    S.brkP = pedal(0.0, 0.13, 0.08, 0xdfe2e8);         // brake: wide pad
+    // footwell: floor 0.16 m up (FL), hip point 0.29 m ahead of the eye, pedals ~0.9 m ahead of the hip
+    const fw = group(0, 0, 0, c), FL = -0.84, WALL = 0x34312d;
+    box(0.56, 0.03, 1.2, 0x403b35, -0.05, FL, -0.75, fw);                                   // carpet
+    const tb = box(0.56, 0.3, 0.03, WALL, -0.05, FL + 0.12, -1.25, fw); tb.rotation.x = -0.7;   // toe board
+    box(1.32, 0.67, 0.03, WALL, CX, -0.505, -1.37, fw);                                    // firewall, across the car, floor to cowl
+    box(1.32, 0.03, 0.62, WALL, CX, -0.46, -1.06, fw);                                     // underside of the dash, across the car
+    for (const sd of [-1, 1]) box(0.03, 0.4, 0.45, WALL, CX + sd * 0.66, -0.65, -1.16, fw);  // kick panels between the doors and the firewall
+    box(0.09, 0.03, 0.22, 0x3a3c42, -0.25, FL + 0.06, -1.12, fw);                         // dead pedal
+    const pedal = (x, w, h, col) => { const pv = group(x, FL + 0.4, -1.2, fw); RX.cyl(0.012, 0.24, 0x55585f, 0, -0.12, 0, pv, 6); box(w, h, 0.025, col, 0, -0.25, 0.015, pv); return pv; };
+    S.gasP = pedal(0.13, 0.07, 0.16, 0xc4c8d0);        // throttle: long and narrow
+    S.brkP = pedal(-0.04, 0.13, 0.08, 0xdfe2e8);       // brake: wide pad
     S.leg = {};
-    const mkLeg = () => ({ th: box(0.14, 1, 0.14, 0x3f63a8, 0, 0, 0, fw), sh: box(0.11, 1, 0.11, 0x3f63a8, 0, 0, 0, fw), shoe: box(0.1, 0.07, 0.26, 0xf1f1f1, 0, 0, 0, fw) });
+    // jeans unlit (one colour from every angle, so the main view and the pedal cam match); white trainers
+    const JEANS = RX.basic(0x2f4a78);
+    const mkShoe = () => { const sg = group(0, 0, 0, fw);
+      box(0.1, 0.025, 0.28, 0x2a2a2e, 0, -0.03, 0, sg);                   // sole
+      box(0.094, 0.075, 0.15, 0xf1f1f1, 0, 0.02, 0.055, sg);              // heel and laces part, ankle opening at the back
+      box(0.088, 0.045, 0.12, 0xf1f1f1, 0, -0.0, -0.075, sg);             // toe box, lower
+      box(0.02, 0.06, 0.1, 0xd8d8d8, 0, 0.035, 0.02, sg);                 // tongue
+      return sg; };
+    const mkLeg = () => ({ th: box(0.15, 1, 0.15, JEANS, 0, 0, 0, fw), sh: box(0.11, 1, 0.11, JEANS, 0, 0, 0, fw), shoe: mkShoe() });
     S.leg.L = mkLeg(); S.leg.R = mkLeg();
     S.pcam = new THREE.PerspectiveCamera(70, 1.2, 0.02, 4); c.add(S.pcam);
-    S.pcam.position.set(0.44, -0.56, -0.28); S.pcam.rotation.set(-0.5, 0.62, 0, 'YXZ');   // high on the tunnel, looking forward and down at your feet
+    S.pcam.position.set(0.36, -0.55, -0.85); S.pcam.rotation.set(-0.39, 0.83, 0, 'YXZ');   // over the tunnel, looking forward and down at your feet
     S.foot = 0;     // 0 = on the throttle, 1 = on the brake
     RX.afterRender = r => {
       if (!S.pcam || RX.camera.children.indexOf(S.pcam) < 0) return;
@@ -158,12 +189,12 @@ RX.games.push((() => {
     S.t = 0; S.running = false; reset(0);
   }
   function reset() {
-    S.z = 0; S.v = V0; S.lv = V0; S.lBrake = 0; S.brake = 0; S.crash = false; S.blink = 0; S.shake = 0;
+    S.z = 0; S.v = V0; S.lv = V0; S.gear = 2; S.rpm = 6000; S.lBrake = 0; S.brake = 0; S.crash = false; S.blink = 0; S.shake = 0;
     S.target = TARGET(0); S.gap = START_GAP; S.mode = 'chase'; S.surge = 0; S.sw = 1.8; S.x = 0; S.steer = 0; placeLead();
     S.hood.rotation.x = 0; S.hood.scale.z = 1; S.crack.visible = false;
     setTL(false); setInd(false);
   }
-  const FRONT = 2.52, HALF = 2.23;  // our hood's nose ahead of the camera; his centre to the back of his lights and bumper
+  const FRONT = 2.73, HALF = 2.3;   // our nose ahead of the eye; his centre to the back of his lamps (and their glow)
   function placeLead() { S.lz = S.z - FRONT - HALF - S.gap; }
   function setTL(on) { S.lead.tl.forEach(m => m.material.color.setHex(on ? 0xff3a20 : 0x3a0a0a)); S.lead.glow.forEach(m => { m.visible = on; }); }
   function setInd(on) { S.lead.ind.forEach(m => m.material.color.setHex(on ? 0xffb020 : 0x5a3a10)); }
@@ -174,20 +205,23 @@ RX.games.push((() => {
     const want = S.brake ? 1 : 0; S.foot += Math.sign(want - S.foot) * Math.min(Math.abs(want - S.foot), dt * 10);
     const gasDown = S.mode === 'chase' && !S.crash ? 1 : 0, brkDown = S.brake ? 1 : 0;
     S.gasP.rotation.x = -0.35 * gasDown * (1 - S.foot); S.brkP.rotation.x = -0.45 * brkDown * S.foot;
-    const V = (x, y, z) => new THREE.Vector3(x, y, z), FL = -0.98;
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), FL = -0.84;
     const pad = p => p.localToWorld(V(0, -0.25, 0.05)).applyMatrix4(RX.camera.matrixWorldInverse.clone());
     RX.camera.updateMatrixWorld();
     const gasPt = pad(S.gasP), brkPt = pad(S.brkP);
     const ballR = gasPt.clone().lerp(brkPt, S.foot).add(V(0, S.foot * 0.03 * Math.sin(S.foot * Math.PI), 0));
     const leg = (L, hip, ball) => {
       const heel = V(ball.x, FL + 0.04, ball.z + 0.19);
-      const knee = V((hip.x + heel.x) / 2, -0.6, -0.42);
+      // knee from the bone lengths (thigh 0.44, shin 0.44), bending upward
+      const d = heel.clone().sub(hip), dl = Math.min(d.length(), 0.87), up = Math.sqrt(Math.max(0, 0.44 * 0.44 - dl * dl / 4));
+      const n = V(0, d.z, -d.y).normalize(); if (n.y < 0) n.negate();
+      const knee = hip.clone().add(d.clone().multiplyScalar(0.5)).add(n.multiplyScalar(up));
       setRod(L.th, hip, knee); setRod(L.sh, knee, heel);
       L.shoe.position.copy(heel).lerp(ball, 0.55);
       L.shoe.rotation.set(Math.atan2(ball.y - heel.y, heel.z - ball.z), 0, 0);
     };
-    leg(S.leg.R, V(0.14, -0.74, 0.15), ballR);
-    leg(S.leg.L, V(-0.16, -0.74, 0.15), V(-0.3, FL + 0.1, -0.82));
+    leg(S.leg.R, V(0.1, -0.64, -0.29), ballR);
+    leg(S.leg.L, V(-0.12, -0.64, -0.29), V(-0.25, FL + 0.1, -1.15));
   }
   function update(dt) {
     S.t += dt;
@@ -236,10 +270,20 @@ RX.games.push((() => {
     S.shake = Math.max(0, S.shake - dt);
     const sh = S.shake * 0.25, jx = (Math.random() - 0.5) * sh, jy = (Math.random() - 0.5) * sh;
     const bob = Math.sin(S.t * 17) * 0.008 * (S.v / V0) + (S.brake && S.v > 0 ? 0.02 : 0);
-    RX.setCam([S.x - 0.38 + jx, 1.2 + bob + jy, S.z], [S.x - 0.38 + jx * 2 + S.steer * 4, -3.2, S.z - 50], 58);
-    if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[1].rotation.z = 2.2 - Math.min(4.2, (S.mode === 'chase' && !S.brake ? 1.5 : 0.6) + S.v / V0 * 1.9 + Math.random() * 0.03); }
+    S.mtn.position.set(S.x, 0, S.z);
+    RX.setCam([S.x - 0.33 + jx, 1.0 + bob + jy, S.z], [S.x - 0.33 + jx * 2 + S.steer * 4, -5.5, S.z - 50], 58);   // eyes ~7 deg down the road
+    if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[0].rotation.z = 2.2 - (S.rpm || 0) / 8000 * 4.4; }   // rev counter to 8000
     if (S.brake && S.v > 0) RX.camera.rotation.x -= 0.035;
-    if (S.eng) S.eng.set(60 + S.v * 5 + (S.brake ? 0 : 60), S.brake ? 0.035 : 0.06);
+    // revs from the drivetrain (MX-5 ND 6-speed: gears 5.087 2.991 2.035 1.594 1.286 1.000, final drive 2.866,
+    // tyre 1.93 m round; redline 7500): held in the lowest gear that stays under 7400, so 120 km/h is ~6000 in 3rd
+    const GR = [5.087, 2.991, 2.035, 1.594, 1.286, 1.0], rpmAt = g => S.v / 1.93 * 60 * GR[g] * 2.866;
+    const flat = !S.brake && !S.crash && S.v > 0.5;
+    if (S.gear == null) S.gear = 2;
+    if (flat) { while (S.gear > 0 && rpmAt(S.gear - 1) < 7400) S.gear--; while (S.gear < 5 && rpmAt(S.gear) > 7400) S.gear++; }
+    else { while (S.gear > 0 && rpmAt(S.gear) < 3000 && rpmAt(S.gear - 1) < 6000) S.gear--; }
+    const want = Math.max(900, Math.min(7500, rpmAt(S.gear)) + (flat ? 250 * Math.sin(S.t * 40) * 0.1 : 0));
+    S.rpm = (S.rpm || 6000) + (want - (S.rpm || 6000)) * Math.min(1, dt * 12);
+    if (S.eng) S.eng.set(S.rpm / 60 * 2, flat ? 0.075 : 0.03);   // a four fires twice a revolution
     legs(dt);
     if (S.running) RX.hud(`${Math.round(S.v * 3.6)} km/h   GAP ${Math.max(0, S.gap).toFixed(1)} m`);
   }

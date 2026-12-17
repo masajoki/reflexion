@@ -29,11 +29,13 @@ const G = {}; // shared scenery helpers
     const m = new THREE.Mesh(new THREE.ConeGeometry(0.9 * s, 2.6 * s, 6), mat(c)); m.position.set(x, 2.2 * s, z); RX.scene.add(m);
   };
   G.mountains = (r = 420, n = 14, cols = [0x5e7fa8, 0x6b8db5, 0x7d9cc0, 0x58779e], h = [40, 110]) => {
+    const g = new THREE.Group(); RX.scene.add(g);   // returned so a scene that travels far can keep the ring centred on the camera
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2 + Math.random() * 0.2, hh = RX.rnd(h[0], h[1]);
       const m = new THREE.Mesh(new THREE.ConeGeometry(RX.rnd(60, 120), hh, 5), mat(cols[i % cols.length]));
-      m.position.set(Math.cos(a) * r, hh / 2 - 4, Math.sin(a) * r); m.rotation.y = Math.random() * 3; RX.scene.add(m);
+      m.position.set(Math.cos(a) * r, hh / 2 - 4, Math.sin(a) * r); m.rotation.y = Math.random() * 3; g.add(m);
     }
+    return g;
   };
   // low-poly F1 car facing -z. origin = ground under the driver's hips. own=true leaves the cockpit open for the onboard camera
   // ---------- F1 car, current ground-effect era proportions (metres) ----------
