@@ -175,7 +175,7 @@ const G = {}; // shared scenery helpers
   // one start, one result: the reaction time, or the foul
   G.oneShot = (r, best, worst, foulName) => r.rt != null
     ? { big: (r.rt / 1000).toFixed(3) + 's', label: 'REACTION', points: RX.pts(r.rt, best, worst), avg: r.rt, lines: [] }
-    : { big: foulName, label: '', points: 0, avg: null, lines: [] };
+    : { big: r.miss ? 'NO REACTION' : foulName, label: '', points: 0, avg: null, lines: [] };
   G.rtSummary = (list, best, worst, label = 'AVERAGE', foulName = 'FOUL', foulPenalty = 150) => {
     const valid = list.filter(x => x.rt != null);
     const fouls = list.filter(x => x.foul).length;
@@ -394,7 +394,7 @@ RX.games.push((() => {
         RX.msg('JUMP START', '', '#ff4b4b');
         res.push({ foul: true, text: 'JUMP' });
       } else if (r.miss) {
-        S.revs = false; RX.msg('NO REACTION', '', '#ff4b4b'); res.push({ rt: 1500 });
+        S.revs = false; RX.msg('NO REACTION', '', '#ff4b4b'); res.push({ miss: true });
       } else {
         S.me.go = true; S.revs = false; RX.sfx.good();
         RX.msg((r.rt / 1000).toFixed(3) + 's');
@@ -515,7 +515,7 @@ RX.games.push((() => {
         RX.msg('FALSE START', r.early ? '' : `${(r.rt / 1000).toFixed(3)}s  (UNDER 0.100)`, '#ff4b4b');
         res.push({ foul: true, text: 'FALSE' });
         setPose('stand');
-      } else if (r.miss) { RX.msg('NO REACTION', '', '#ff4b4b'); res.push({ rt: 1500 }); }
+      } else if (r.miss) { RX.msg('NO REACTION', '', '#ff4b4b'); res.push({ miss: true }); }
       else {
         me.go = true; me.tg = 0;
         const rt = r.rt;
@@ -630,7 +630,7 @@ RX.games.push((() => {
       for (const o of S.sw) if (!o.you && !r.early) setTimeout(() => { o.go = true; o.tg = 0; }, o.rt);
       const me = S.sw[1];
       if (r.early) { RX.sfx.bad(); RX.msg('DQ', '', '#ff4b4b'); res.push({ foul: true, text: 'DQ' }); me.state = 'stand'; S.sw.forEach(s => s.state = 'stand'); }
-      else if (r.miss) { RX.msg('NO REACTION', '', '#ff4b4b'); res.push({ rt: 1500 }); }
+      else if (r.miss) { RX.msg('NO REACTION', '', '#ff4b4b'); res.push({ miss: true }); }
       else {
         me.go = true; me.tg = 0;
         const rt = r.rt;

@@ -238,7 +238,7 @@ RX.games.push((() => {
       if (r.early) { RX.sfx.bad(); RX.msg('FOUL', '', '#ff4b4b'); res.push({ foul: true, text: 'FOUL' }); await RX.sleep(1600); continue; }
       const d = r.miss ? 9 : 0.5 * 9.8 * Math.pow(r.rt / 1000, 2);
       if (d > LEN - 0.01) {
-        S.caught = null; RX.sfx.bad(); RX.msg('MISS', '', '#ff4b4b'); res.push({ cm: 100, rt: r.rt ?? 450 });
+        S.caught = null; RX.sfx.bad(); RX.msg(r.miss ? 'NO REACTION' : 'MISS', '', '#ff4b4b'); res.push({ text: r.miss ? 'NO REACTION' : 'MISS', missed: true });
         S.thumb.position.z = 0.006; S.fing.position.z = -0.006;
       } else {
         S.caught = d; S.thumb.position.z = 0.0045; S.fing.position.z = -0.0045; RX.sfx.hit();
@@ -251,7 +251,7 @@ RX.games.push((() => {
     const ok = res.filter(r => r.cm != null), fouls = res.filter(r => r.foul).length;
     const avg = ok.length ? ok.reduce((a, b) => a + b.cm, 0) / ok.length : null;
     return {
-      big: avg == null ? '---' : `${avg.toFixed(1)} cm`, label: 'AVERAGE', points: avg == null ? 0 : Math.max(0, RX.pts(avg, 15, 70) - fouls * 150),
+      big: avg == null ? '---' : `${avg.toFixed(1)} cm`, label: 'AVERAGE', points: avg == null ? 0 : Math.max(0, RX.pts(avg, 15, 70) - (fouls + res.filter(r => r.missed).length) * 150),
       lines: [res.map((r, i) => `#${i + 1} ${r.cm != null ? r.cm.toFixed(1) + 'cm' : r.text}`).join('  '), avg ? `AS TIME ${(Math.sqrt(2 * avg / 100 / 9.8)).toFixed(3)}s` : ''],
     };
   }
@@ -333,7 +333,7 @@ RX.games.push((() => {
         const cueT = await RX.showCue(() => { RX.msg('FIRE!', '', '#ff4b4b'); RX.sfx.click(); });
         S.drawAt = cueT + OPP[lv] - 180; S.fireAt = cueT + OPP[lv];
         const ev = await RX.inputWithin(1500, RX.isPress, cueT);
-        out = ev ? { rt: ev.t - cueT } : { rt: 1500 };
+        out = ev ? { rt: ev.t - cueT } : { miss: true };
       }
       const n = RX.now();
       if (out.foul) {
@@ -344,13 +344,13 @@ RX.games.push((() => {
         wins++; lv++; S.shot = n; S.drawAt = 0; S.fireAt = 0; S.dead = n; RX.sfx.gun();
         RX.msg('WIN', `${(out.rt / 1000).toFixed(3)}s`); res.push({ rt: out.rt, ok: true });
       } else {
-        RX.sfx.gun(); RX.flash(0.7, 2000, '#c40000'); S.youDead = RX.now(); if (out.rt < 1500) S.shot = n;   // shot: the screen goes red
-        RX.msg('LOSE', out.rt < 1500 ? `${(out.rt / 1000).toFixed(3)}s` : '', '#ff4b4b'); res.push({ rt: out.rt });
+        RX.sfx.gun(); RX.flash(0.7, 2000, '#c40000'); S.youDead = RX.now(); if (!out.miss) S.shot = n;   // shot: the screen goes red
+        RX.msg('LOSE', out.miss ? 'NO REACTION' : `${(out.rt / 1000).toFixed(3)}s`, '#ff4b4b'); res.push(out.miss ? { text: 'NO REACTION' } : { rt: out.rt });
       }
       RX.trialLabel(`DUEL ${k + 1}/5  WIN ${wins}`);
       await RX.sleep(2300);
     }
-    const ok = res.filter(r => r.rt != null && r.rt < 1500);
+    const ok = res.filter(r => r.rt != null);
     const avg = ok.length ? ok.reduce((a, b) => a + b.rt, 0) / ok.length : null;
     const points = Math.max(0, Math.round(wins * 120 + (avg ? RX.pts(avg, 180, 450) * 0.4 : 0) - fouls * 60));
     return {
