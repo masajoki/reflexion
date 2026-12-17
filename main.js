@@ -98,7 +98,7 @@
     {
       const u = PX.unit(), w = cardW('menu'), XS = 1.8, SM = 0.5;
       const need = PX.measure('refle') + PX.measure('X') * XS + PX.measure('GAMES') * SM + 6;
-      const k = Math.max(1, Math.min(Math.round(4 * u), Math.floor(w / need)));
+      const k = Math.max(1, Math.min(Math.round(3.2 * u), Math.floor(w * 0.8 / need)));
       // letters end on dot row 8 of each text image (below are descender space and the shadow),
       // so pull every piece down by those 3 dots at its own size: then the letters themselves share one baseline
       const P = (t, f, c, sh) => T(t, { size: k * f / u, color: c, shadow: sh });
