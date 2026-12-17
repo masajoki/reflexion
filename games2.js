@@ -18,14 +18,19 @@ RX.games.push((() => {
     box(1.5, 0.38, 0.05, 0x1d2a44, 0, 1.15, 1.31, g);           // rear window (car faces -z, rear = +z)
     box(1.82, 0.18, 0.1, 0x1d1d22, 0, 0.32, 2.16, g);           // bumper
     const plate = RX.sign('REFLEX', 0.5, 0.14, { bg: '#f1f1f1', fg: '#1d1d22', w: 96, h: 28 }, g); plate.position.set(0, 0.5, 2.16);
-    const tl = [], ind = [];
+    const tl = [], ind = [], glow = [];
     for (const x of [-0.7, 0.7]) {
-      const m = box(0.36, 0.16, 0.06, new THREE.MeshBasicMaterial({ color: 0x5a1010 }), x, 0.78, 2.16, g); tl.push(m);
-      const a = box(0.14, 0.16, 0.06, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), x + (x < 0 ? -0.2 : 0.2), 0.78, 2.16, g); ind.push(a);
+      const m = box(0.5, 0.24, 0.06, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), x - (x < 0 ? -0.05 : 0.05), 0.8, 2.17, g); tl.push(m);
+      const a = box(0.14, 0.24, 0.06, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), x + (x < 0 ? -0.24 : 0.24), 0.8, 2.17, g); ind.push(a);
+      // the glow round a lit brake light, so it reads from 10+ m away like a real one does
+      const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.42), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      gw.position.set(x - (x < 0 ? -0.05 : 0.05), 0.8, 2.22); gw.visible = false; g.add(gw); glow.push(gw);
     }
-    const hb = box(0.5, 0.06, 0.05, new THREE.MeshBasicMaterial({ color: 0x3a0e0e }), 0, 1.42, 1.32, g); tl.push(hb);
+    const hb = box(0.7, 0.09, 0.05, new THREE.MeshBasicMaterial({ color: 0x3a0e0e }), 0, 1.42, 1.32, g); tl.push(hb);
+    { const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.22), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+      gw.position.set(0, 1.42, 1.37); gw.visible = false; g.add(gw); glow.push(gw); }
     for (const [x, z] of [[-0.85, -1.4], [0.85, -1.4], [-0.85, 1.4], [0.85, 1.4]]) { const w = cyl(0.34, 0.25, 0x1b1b1f, x, 0.34, z, g, 10); w.rotation.z = Math.PI / 2; }
-    return { g, tl, ind };
+    return { g, tl, ind, glow };
   }
   function build() {
     RX.newScene({ skyTop: 0x2a6fdb, skyHz: 0xbfe3ff, fogFar: 380 });
@@ -92,7 +97,7 @@ RX.games.push((() => {
   }
   const FRONT = 2.5, HALF = 2.15;  // front edge of our hood ahead of the camera, half the lead car's length
   function placeLead() { S.lz = S.z - FRONT - HALF - S.gap; }
-  function setTL(on) { S.lead.tl.forEach(m => m.material.color.setHex(on ? 0xff2020 : 0x5a1010)); }
+  function setTL(on) { S.lead.tl.forEach(m => m.material.color.setHex(on ? 0xff3a20 : 0x3a0a0a)); S.lead.glow.forEach(m => { m.visible = on; }); }
   function setInd(on) { S.lead.ind.forEach(m => m.material.color.setHex(on ? 0xffb020 : 0x5a3a10)); }
   function update(dt) {
     S.t += dt;
