@@ -45,8 +45,9 @@ RX.games.push((() => {
       const z = 80 - k * 6;
       if (k % 2) box(0.15, 0.05, 3, 0xf1f1f1, 0, 0.03, z);
       if (k % 4 === 0) { box(0.12, 1.0, 0.12, 0xf1f1f1, -5, 0.5, z); box(0.13, 0.2, 0.13, 0xd62828, -5, 0.9, z); box(0.12, 1.0, 0.12, 0xf1f1f1, 5, 0.5, z); box(0.13, 0.2, 0.13, 0xd62828, 5, 0.9, z); }
-      if (k % 5 === 0) G.tree(-12 - (k * 7) % 20, z, 1 + (k % 3) * 0.3);
-      if (k % 7 === 0) G.tree(13 + (k * 5) % 18, z + 2, 1.2);
+      // (everything here repeats every 280 posts = 1680 m, so the drive can loop without a jump)
+      if (k % 5 === 0) G.tree(-12 - (k * 7) % 20, z, 1 + (k % 4) * 0.25);
+      if (k % 7 === 0) G.tree(13 + (k * 5) % 20, z + 2, 1.2);
       if (k % 40 === 10) { box(0.2, 5, 0.2, 0x8a8f99, 6.5, 2.5, z); RX.sign(['DON\'T', 'TAILGATE'], 3, 1.4, { bg: '#2a7a3a', fg: '#fff', w: 192, h: 96 }).position.set(6.5, 4.4, z + 0.12); }
     }
     S.lead = sedan(0x2f7fd6);
@@ -84,6 +85,7 @@ RX.games.push((() => {
     }
     S.needle = S.needles[0];
     // steering wheel in front of you: rim, three spokes, hub, column
+    S.arms = [];
     const sw = group(0, -0.42, -0.4, c); sw.rotation.x = -0.45;
     sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 6, 18), RX.mat(0x141417)));
     for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = box(0.16, 0.03, 0.015, 0x2a2c31, Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0, sw); sp.rotation.z = a; }
@@ -95,9 +97,7 @@ RX.games.push((() => {
     for (const s of [-1, 1]) {
       const an = s * 0.85, hp = V3(Math.sin(an) * 0.18, Math.cos(an) * 0.18, 0.0);
       const h = box(0.065, 0.1, 0.075, SKIN, hp.x, hp.y, hp.z + 0.02, sw); h.rotation.z = -an;
-      const wl = sw.localToWorld(V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07));
-      sw.updateWorldMatrix(true, false);
-      G.rod(c.worldToLocal(sw.localToWorld(V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07))), V3(s * 0.32, -0.95, 0.05), 0.09, SLEEVE, c);
+      (S.arms = S.arms || []).push({ m: box(0.09, 1, 0.09, SLEEVE, 0, 0, 0, c), wrist: V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07), elbow: V3(s * 0.32, -0.95, 0.05) });
     }
     // footwell under the dash (the car's floor is about 1 m below your eyes): pedals, legs and shoes,
     // seen through a TV-style pedal cam in the corner
@@ -130,11 +130,11 @@ RX.games.push((() => {
   }
   function reset() {
     S.z = 0; S.v = V0; S.lv = V0; S.lBrake = 0; S.brake = 0; S.crash = false; S.blink = 0; S.shake = 0;
-    S.target = TARGET[0]; S.gap = START_GAP; S.mode = 'chase'; placeLead();
+    S.target = TARGET[0]; S.gap = START_GAP; S.mode = 'chase'; S.x = 0; S.steer = 0; placeLead();
     S.hood.rotation.x = 0; S.hood.scale.z = 1; S.crack.visible = false;
     setTL(false); setInd(false);
   }
-  const FRONT = 2.5, HALF = 2.15;  // front edge of our hood ahead of the camera, half the lead car's length
+  const FRONT = 2.52, HALF = 2.23;  // our hood's nose ahead of the camera; his centre to the back of his lights and bumper
   function placeLead() { S.lz = S.z - FRONT - HALF - S.gap; }
   function setTL(on) { S.lead.tl.forEach(m => m.material.color.setHex(on ? 0xff3a20 : 0x3a0a0a)); S.lead.glow.forEach(m => { m.visible = on; }); }
   function setInd(on) { S.lead.ind.forEach(m => m.material.color.setHex(on ? 0xffb020 : 0x5a3a10)); }
@@ -174,6 +174,7 @@ RX.games.push((() => {
         S.v += Math.max(-4 * dt, Math.min(A_GAS * dt, S.lv + close - S.v));
       }
       S.z -= S.v * dt; S.lz -= S.lv * dt;
+      if (S.z < -1680) { S.z += 1680; S.lz += 1680; }   // loop the road (the scenery repeats every 1680 m)
       S.gap = (S.z - FRONT) - (S.lz + HALF);
       if (S.gap <= 0) {
         S.crash = true; S.impact = S.v - S.lv;
@@ -183,14 +184,25 @@ RX.games.push((() => {
       }
     } else {
       S.v = Math.max(0, S.v - 11 * dt); S.lv = S.v;   // locked together after the impact, skidding to a stop
-      S.z -= S.v * dt; S.lz = S.z - 2.2 - HALF; S.gap = 0;
+      S.z -= S.v * dt; S.lz = S.z - FRONT - HALF; S.gap = 0;
     }
     if (S.blink > 0) { S.blink -= dt; setInd(S.blink > 0 && Math.floor(S.t * 3) % 2 === 0); }
     S.lead.g.position.set(0, 0, S.lz);
+    // weaving: while you sit on his bumper you keep pulling out to look for a way past, then tuck back in
+    const weave = !S.crash && !S.brake && S.mode === 'chase' && S.gap < S.target + 3;
+    const wx = weave ? 0.75 * Math.sin(S.t * 0.9) + 0.25 * Math.sin(S.t * 2.3 + 1) : 0;
+    const px = S.x || 0; S.x = px + Math.max(-1.3 * dt, Math.min(1.3 * dt, wx - px));
+    S.steer = (S.steer || 0) * 0.85 + ((S.x - px) / Math.max(dt, 1e-3)) * 0.15;
+    if (S.wheel) {
+      S.wheel.rotation.z = -S.steer * 0.35;
+      // forearms follow the hands round as the wheel turns (wheel space -> camera space)
+      S.wheel.updateMatrix();
+      for (const a of S.arms) setRod(a.m, a.wrist.clone().applyMatrix4(S.wheel.matrix), a.elbow);
+    }
     S.shake = Math.max(0, S.shake - dt);
     const sh = S.shake * 0.25, jx = (Math.random() - 0.5) * sh, jy = (Math.random() - 0.5) * sh;
     const bob = Math.sin(S.t * 17) * 0.008 * (S.v / V0) + (S.brake && S.v > 0 ? 0.02 : 0);
-    RX.setCam([jx, 1.2 + bob + jy, S.z], [jx * 2, -3.2, S.z - 50], 58);
+    RX.setCam([S.x + jx, 1.2 + bob + jy, S.z], [S.x + jx * 2 + S.steer * 4, -3.2, S.z - 50], 58);
     if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[1].rotation.z = 2.2 - Math.min(4.2, (S.mode === 'chase' && !S.brake ? 1.5 : 0.6) + S.v / V0 * 1.9 + Math.random() * 0.03); }
     if (S.brake && S.v > 0) RX.camera.rotation.x -= 0.035;
     if (S.eng) S.eng.set(60 + S.v * 5 + (S.brake ? 0 : 60), S.brake ? 0.035 : 0.06);
