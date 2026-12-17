@@ -268,7 +268,7 @@ RX.games.push((() => {
 RX.games.push((() => {
   const { box, cyl, group } = RX;
   let S = {};
-  const OPP = [430, 380, 340, 300, 265];
+  const OPP = [520, 470, 430, 395, 365];   // the rival's draw, from slow to fast (rises only when you win)
   const FAKES = ['FIVE', 'FIRM', 'TIRE', 'FIRST', 'HIRE', 'WIRE', 'FINE'];
   function build() {
     RX.newScene({ skyTop: 0x3b2a6b, skyHz: 0xff9a52, fogColor: 0xd98a5a, fogNear: 60, fogFar: 380, hemiSky: 0xffd0a0, hemiGround: 0x6a3a20, sunColor: 0xffb070, sunPos: [-30, 12, -80], sun: 0.9 });
@@ -314,6 +314,7 @@ RX.games.push((() => {
   }
   async function run() {
     const res = []; let wins = 0, fouls = 0, lv = 0;   // the rival only gets faster after you beat him
+    const lieK = 1 + ((Math.random() * 3) | 0); let lied = false;   // at least one fake call per game, in duel 2-4 at the latest
     for (let k = 0; k < 5; k++) {
       reset();
       RX.trialLabel(`DUEL ${k + 1}/5  WIN ${wins}`); RX.hint('SHOOT ON "FIRE!" ONLY');
@@ -322,8 +323,8 @@ RX.games.push((() => {
       while (!out) {
         const e = await RX.inputWithin(RX.rnd(1000, 2600));
         if (e) { out = { foul: true, why: 'TOO SOON' }; break; }
-        if (nf < 2 && Math.random() < 0.45) {
-          nf++; const w = FAKES[(Math.random() * FAKES.length) | 0];
+        if (nf < 2 && ((k >= lieK && !lied) || Math.random() < 0.35)) {
+          nf++; lied = true; const w = FAKES[(Math.random() * FAKES.length) | 0];
           const ct = await RX.showCue(() => { RX.msg(w, '', '#ff4b4b'); RX.sfx.click(); });
           const e2 = await RX.inputWithin(850, RX.isPress, ct);
           RX.msg('');
