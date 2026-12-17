@@ -157,7 +157,7 @@
     const g = RX.games[i], w = cardW('result');
     $('rTitle').innerHTML = T(g.title, { size: 2, color: C.white, width: w });
     $('rBig').innerHTML = T(res.big, { size: 5, color: C.hot, width: w, fit: true }) + T(res.label || '', { color: C.dim });
-    $('rPts').innerHTML = T(`SCORE ${res.points} / 1000`, { size: 1.5, color: C.white, width: w }) + (nb ? T('NEW BEST!', { color: '#7dff8a' }) : '');
+    $('rPts').innerHTML = T(`SCORE ${res.points}`, { size: 1.5, color: C.white, width: w }) + (nb ? T('NEW BEST!', { color: '#7dff8a' }) : '');
     const st = deca ? null : stats(g.id);
     const sl = st ? [`BEST    ${st.best}`, `WORST   ${st.worst}`, `AVERAGE ${st.avg}  (${st.n} ${st.n === 1 ? 'PLAY' : 'PLAYS'})`] : [];
     if (deca) { const tot = deca.results.reduce((a, r) => a + (r ? r.points : 0), 0); sl.push(`RUN TOTAL ${tot}  AFTER ${i + 1}/${NG}`); }
@@ -207,7 +207,7 @@
     }
     const st = stats(ALL);
     $('dTitle').innerHTML = T(`ALL ${NG} RESULTS`, { size: 2.5, color: C.white, width: w })
-      + T(`TOTAL ${total} / ${NG * 1000}`, { size: 3, color: C.hot, width: w, fit: true })
+      + T(`TOTAL ${total}`, { size: 3, color: C.hot, width: w, fit: true })
       + (deca.nb ? T('NEW BEST!', { color: '#7dff8a' }) : '')
       + (st ? T(`BEST ${st.best}   WORST ${st.worst}   AVERAGE ${Math.round(parseFloat(st.avg))}  (${st.n} ${st.n === 1 ? 'RUN' : 'RUNS'})`, { color: C.white, width: w }) : '');
     $('dLines').innerHTML = RX.games.map((g, i) => { const r = deca.results[i];
