@@ -37,18 +37,20 @@ RX.games.push((() => {
     for (let j = 0; j < 9; j++) box(1.55, 0.035, 0.035, 0xa8794a, -2.85, 0.25 + j * 0.28, -3.05);
     for (let i = 0; i < 3; i++) { box(0.5, 0.06, 0.5, 0x2a2a30, 2.6 + i * 0.6, 0.6, -2.7); box(0.06, 0.6, 0.06, 0x2a2a30, 2.6 + i * 0.6, 0.3, -2.7); }
     box(1.8, 0.2, 0.7, 0x3a3f4a, 3.2, 0.1, -1.4); box(1.8, 0.12, 0.7, 0x1b6f6a, 3.2, 0.26, -1.4);   // mat
-    S.tr = RX.person({ shirt: 0x1b6f6a, shorts: 0x23262e, legs: 0x23262e, skin: 0xc68e62, hair: 0x1d140c, shoes: 0xf1f1f1 });
+    S.tr = RX.person({ shirt: 0x1b6f6a, shorts: 0x23262e, legs: 0x23262e, skin: 0xc68e62, hair: 0x1d140c, shoes: 0xf1f1f1,
+      anatomy: true, palms: 'down',   // fingers round the top of the ball, thumb under it
+      handPose: { flex: [[0.55, 0.8, 0.4], [0.6, 0.85, 0.4], [0.6, 0.85, 0.4], [0.65, 0.85, 0.4]], spread: [0.15, 0, -0.12, -0.25], thumbTip: new THREE.Vector3(0.03, 0.06, 0.05) } });
     S.tr.root.position.set(0, 0, -0.62);
     S.balls = [sph(BALL_R, 0xd7e83a, 0, 1.3, 0, RX.scene, 10), sph(BALL_R, 0xd7e83a, 0, 1.3, 0, RX.scene, 10)];
-    // your two hands, palm down, hovering over the trainer's; arms come in from below the view
+    // your two hands, palm down, hovering over the trainer's: anatomical hands and arms (upper arm 0.31 m, forearm
+    // 0.27 m) from your shoulders, elbows bent a little and out to the sides
+    const A = RX.anat, SKIN = 0xe0ac80;
     S.my = [-1, 1].map(s => {
-      const g = group(0, 0, 0);
-      box(0.088, 0.026, 0.095, 0xe0ac80, 0, 0.0, 0.01, g);                 // back of the hand
-      box(0.084, 0.045, 0.024, 0xd49a6e, 0, -0.026, -0.048, g);            // fingers, bent down a little
-      box(0.024, 0.04, 0.05, 0xd49a6e, s * -0.05, -0.024, 0.01, g);        // thumb on the inside
-      g.scale.setScalar(1.15);
-      const fore = rod(0.062, 0xe0ac80);
-      return { g, fore, s };
+      const g = group(0, 0, 0); g.scale.x = s;                             // mirror frame for the left hand
+      const hand = A.hand(SKIN, g);
+      const upper = A.seg(A.UPPER_ARM.map(q => ({ ...q, w: q.w * 0.92, h: q.h * 0.92 })), 0x1b6f6a, RX.scene);   // T-shirt sleeve over the upper arm
+      const fore = A.seg(A.FOREARM, SKIN, RX.scene);
+      return { g, hand, upper, fore, s, c: 0 };
     });
     S.t = 0; reset(0);
   }
@@ -96,12 +98,32 @@ RX.games.push((() => {
         hp.y = Math.max(go.stopY, y);
         if (go.ball && hp.y <= go.stopY + 1e-6) { go.ball.userData.caught = true; go.ball.position.set(hp.x, hp.y - 0.05, hp.z - 0.005); if (!go.got) { go.got = true; RX.sfx.hit(); } }
       }
-      h.g.position.copy(hp); h.g.rotation.set(-0.15, 0, 0);
-      const wr = hp.clone().add(V3(0, 0.015, 0.075));                     // forearm back toward your elbow
-      const el = V3(h.s * 0.3, 0.95, 0.8);                                  // runs out of the bottom of the view
-      rodTo(h.fore, el, wr);
+      // the hand closes round the ball as it gets there; open and relaxed while it hovers
+      const closing = go && go.side === h.s && n > go.at ? Math.min(1, (home.y - hp.y) / Math.max(0.05, home.y - go.stopY)) : 0;
+      h.c += (closing - h.c) * 0.35;
+      const c = h.c, L = (a, b) => a + (b - a) * c;
+      // palm down, fingers toward the trainer and tipped down a little; the palm centre (6 cm from the wrist) over the ball
+      h.g.position.copy(hp).add(V3(0, 0.012, 0));
+      const pz = V3(0, -1, 0.15).normalize(), py = V3(0, -0.15, -1).normalize(), px = py.clone().cross(pz).normalize();
+      const B = new THREE.Matrix4().makeBasis(px, py, pz);
+      h.hand.quaternion.setFromRotationMatrix(B);
+      h.hand.position.copy(V3(0, 0.06, -0.02).applyMatrix4(B).negate());
+      h.hand.pose({
+        flex: [[L(0.2, 0.75), L(0.25, 1.05), L(0.12, 0.6)], [L(0.22, 0.78), L(0.28, 1.1), L(0.12, 0.6)], [L(0.25, 0.8), L(0.3, 1.1), L(0.14, 0.6)], [L(0.3, 0.85), L(0.32, 1.1), L(0.15, 0.55)]],
+        spread: [L(0.16, 0.08), 0, L(-0.12, -0.05), L(-0.24, -0.12)],
+        thumbTip: V3(L(0.06, 0.012), L(0.075, 0.1), L(0.02, 0.06)), thumbBend: V3(0.3, 0.2, 1),
+      });
+      // arm: shoulder -> elbow -> wrist
+      h.g.updateMatrixWorld(true);
+      const wr = h.hand.localToWorld(V3(0, -0.01, 0)), sh = V3(h.s * 0.19, 1.18, 0.66);
+      const r = RX.anat.ik2(sh, wr, 0.31, 0.27, V3(h.s * 0.7, -1, 0.2));
+      // if the hand goes further than the arm reaches, you lean: the shoulder follows
+      const gap = sh.distanceTo(wr) - 0.575; if (gap > 0) { sh.addScaledVector(wr.clone().sub(sh).normalize(), gap); }
+      const r2 = gap > 0 ? RX.anat.ik2(sh, wr, 0.31, 0.27, V3(h.s * 0.7, -1, 0.2)) : r;
+      const dor = h.hand.localToWorld(V3(0, 0, -1)).sub(h.hand.localToWorld(V3(0, 0, 0))).normalize();
+      h.upper.set(sh, r2.mid, V3(0, 0, -1)); h.fore.set(r2.mid, wr, dor);
     });
-    RX.setCam([0, 1.42, 0.72], [0, 0.8, -0.3], 75);
+    RX.setCam([0, 1.42, 0.62], [0, 0.8, -0.3], 75);   // leaning in over your hands
   }
   const isSide = ev => (ev.type === 'dir' && (ev.dir === 'L' || ev.dir === 'R')) || ev.type === 'tap';
   const sideOf = ev => ev.type === 'dir' ? (ev.dir === 'L' ? -1 : 1) : (ev.nx < 0 ? -1 : 1);
@@ -109,7 +131,7 @@ RX.games.push((() => {
     const res = [], N = 5; let lv = 0;   // the balls only go lower after a catch
     for (let k = 0; k < N; k++) {
       reset(lv);
-      RX.trialLabel(`DROP ${k + 1}/${N}`); RX.msg(''); RX.hint('LEFT / RIGHT  -  GRAB THE BALL THAT DROPS');
+      RX.trialLabel(`DROP ${k + 1}/${N}`); RX.msg(''); RX.hint('GRAB THE BALL THAT DROPS');
       await RX.sleep(1200);
       const side = Math.random() < 0.5 ? -1 : 1, ball = S.balls[side < 0 ? 0 : 1];
       const r = await RX.reaction({
@@ -143,8 +165,8 @@ RX.games.push((() => {
   }
   return {
     id: 'balls', title: 'BALL DROP', color: '#d7e83a', build, update, run,
-    how: 'Hands just above the trainer\'s. One ball drops: grab it with that hand before it hits the floor.',
-    keys: 'LEFT / RIGHT KEY OR TAP THAT SIDE  -  5 DROPS',
+    how: 'Grab the ball that drops.',
+    keys: 'LEFT / RIGHT  OR TAP THAT SIDE',
   };
 })());
 
@@ -311,7 +333,7 @@ RX.games.push((() => {
   }
   return {
     id: 'blade', title: 'SHIRAHADORI', color: '#dfe5ec', build, update, run,
-    how: 'When he raises the sword, clap the blade between your palms as it comes down.',
-    keys: 'SPACE / TAP  -  5 CUTS',
+    how: 'Clap the blade as it comes down.',
+    keys: 'SPACE / TAP',
   };
 })());

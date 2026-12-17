@@ -290,7 +290,7 @@ RX.games.push((() => {
     S.running = true; reset();
     S.eng = RX.engineLoop(80, 0.05, 'sawtooth');
     let lv = 0, stop = 0;   // lv: how close you sit; it only tightens after a clean stop
-    RX.hint('FLAT OUT ON HIS BUMPER. BRAKE ON HIS BRAKE LIGHTS');
+    RX.hint('BRAKE ON HIS BRAKE LIGHTS');
     while (!S.crash) {
       stop++;
       S.target = TARGET(lv); S.mode = 'chase'; S.brake = 0;
@@ -341,8 +341,8 @@ RX.games.push((() => {
   }
   return {
     id: 'brake', title: 'BRAKE!', color: '#ff2020', build, update, run,
-    how: 'Foot flat, lunging at his bumper at 120 km/h. Brake on his brake lights, drop back, go again: closer every time, until you hit him.',
-    keys: 'SPACE / TAP TO BRAKE  -  UNTIL YOU CRASH',
+    how: 'Foot flat. Brake on his brake lights.',
+    keys: 'SPACE / TAP TO BRAKE',
   };
 })());
 
@@ -431,7 +431,7 @@ RX.games.push((() => {
   return {
     id: 'ruler', title: 'RULER DROP', color: '#ffd23f', build, update, run,
     how: 'Catch the ruler when it drops.',
-    keys: 'SPACE / TAP  -  3 DROPS',
+    keys: 'SPACE / TAP',
   };
 })());
 
@@ -490,7 +490,7 @@ RX.games.push((() => {
     const lieK = 1 + ((Math.random() * 3) | 0); let lied = false;   // at least one fake call per game, in duel 2-4 at the latest
     for (let k = 0; k < 5; k++) {
       reset();
-      RX.trialLabel(`DUEL ${k + 1}/5  WIN ${wins}`); RX.hint('SHOOT ON "FIRE!" ONLY');
+      RX.trialLabel(`DUEL ${k + 1}/5  WIN ${wins}`); RX.hint('SHOOT ON "FIRE!"');
       RX.msg('READY', `RIVAL ${(OPP[lv] / 1000).toFixed(3)}s`); await RX.sleep(1500); RX.msg('');
       let out = null, nf = 0;
       while (!out) {
@@ -534,8 +534,8 @@ RX.games.push((() => {
   }
   return {
     id: 'draw', title: 'QUICK DRAW', color: '#ff9a52', build, update, run,
-    how: 'Shoot on "FIRE!" only. Beat the rival.',
-    keys: 'SPACE / TAP  -  5 DUELS',
+    how: 'Shoot on "FIRE!".',
+    keys: 'SPACE / TAP',
   };
 })());
 
@@ -547,7 +547,7 @@ RX.games.push((() => {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const UP = V(0, 1, 0);
   let S = {};
-  const RING_Z = -0.75, HALF = 2.9, HOME_Z = -1.28, EYE = 1.6;
+  const RING_Z = -0.75, HALF = 2.9, HOME_Z = -0.79, EYE = 1.6;   // in punching range: head to head ~0.78 m, about one arm (shoulder to fist ~0.7 m)
   const SKIN = 0xc98d62, SKIN_D = 0xa8714b, TRUNK = 0xc8102e, GLOVE = 0xc8102e, WHITE = 0xf1f1f1, SHOE = 0x141418;
   const ease = u => 1 - (1 - u) * (1 - u);
   const smooth = u => u * u * (3 - 2 * u);
@@ -852,7 +852,7 @@ RX.games.push((() => {
   }
 
   function build() {
-    RX.newScene({ skyTop: 0x040509, skyHz: 0x0b0d14, fogColor: 0x0a0b10, fogNear: 6, fogFar: 26, hemi: 0.5, hemiSky: 0xd8deff, hemiGround: 0x241c18, sun: 1.0, sunPos: [1.5, 12, 4], sunColor: 0xfff2dc });
+    RX.newScene({ near: 0.01, skyTop: 0x040509, skyHz: 0x0b0d14, fogColor: 0x0a0b10, fogNear: 6, fogFar: 26, hemi: 0.5, hemiSky: 0xd8deff, hemiGround: 0x241c18, sun: 1.0, sunPos: [1.5, 12, 4], sunColor: 0xfff2dc });
     buildRing();
     S.B = buildBoxer();
     // our gloves, on the camera
@@ -870,7 +870,7 @@ RX.games.push((() => {
   // ---------- punches: a short, readable load, then a fast strike ----------
   const STRIKE = { jab: 85, straight: 105, hook: 120 };
   function launch(side, type, tell, target, strike = STRIKE[type]) {
-    const P = { side, type, t0: RX.now(), tell, strike, target: target.clone(), hold: 35, ret: 140 };
+    const P = { side, type, t0: RX.now(), tell, strike, target: target.clone(), hold: 35, ret: 140, track: true };   // aimed at your face wherever it goes, until you slip it
     P.impact = P.t0 + tell + P.strike;
     S.punches = S.punches.filter(q => q.side !== side); S.punches.push(P); return P;
   }
@@ -886,7 +886,7 @@ RX.games.push((() => {
     if (r >= 1) { P.done = true; return [0, 0]; }
     return [1 - r, 1 - smooth(r)];
   }
-  const face = () => V(S.px, EYE + S.py - 0.02, -0.26);          // the glove stops just short of the lens (no near-plane clipping)
+  const face = () => V(S.px, EYE + S.py - 0.02, -0.085);         // a punch that lands ends with the glove ~5 cm from the lens, filling the view (near plane 1 cm here)
   const _tq = new THREE.Quaternion(), _rq = new THREE.Quaternion();
 
   function animate(dt) {
@@ -894,6 +894,7 @@ RX.games.push((() => {
     const n = RX.now(), B = S.B, t = S.t;
     const A = { jab: [0, 0], straight: [0, 0], hook: [0, 0] }, act = {};
     for (const P of S.punches) {
+      if (P.track) P.target.copy(face());
       const [k, a] = phase(P, n); act[P.side] = { P, k, a };
       const q = A[P.type]; q[0] = Math.max(q[0], k); q[1] = Math.max(q[1], a);
     }
@@ -908,7 +909,7 @@ RX.games.push((() => {
     // whole body: bladed stance, steps in behind the punch
     const rootYaw = BLADE + 0.3 * win;
     B.root.rotation.y = rootYaw;
-    B.root.position.set(sway, 0, HOME_Z + 0.015 * kJ + 0.3 * aJ + 0.26 * aS + 0.42 * aH + 0.02 * f - 0.3 * win);
+    B.root.position.set(sway, 0, HOME_Z + 0.015 * kJ + 0.02 * aJ + 0.02 * aS + 0.1 * aH + 0.02 * f - 0.3 * win);
     B.pelvis.position.y = 0.92 + bob - 0.02 * wJ - 0.018 * wS - 0.02 * (aS + aH) - 0.01 * f;   // sits down into the punch
     const yaw = -0.035 * wJ - 0.18 * aJ - 0.1 * wS + 1.15 * aS - 0.6 * aH - 0.04 * f;          // straight: hips turn back, then whip through
     B.pelvis.rotation.y = yaw * 0.5;
@@ -1074,6 +1075,7 @@ RX.games.push((() => {
       let P = null;
       const r = await RX.reaction({ delay, timeout: dur - 70, filter: slipF, cue: () => { P = launch(side, type, tell, face(), strike); } });
       const dir = r.ev ? RX.tapDir(r.ev) : null;
+      const aim = face();   // where your face was when he threw it
       if (dir) slip(dir);
       if (r.early) {
         S.punches = [];
@@ -1088,7 +1090,7 @@ RX.games.push((() => {
         takeHit(P, crowd);
         RX.msg('HIT', jab ? 'JAB' : 'STRAIGHT RIGHT', '#ff4b4b');
       } else if (dir === want) {
-        P.target.z = 0.25; P.target.x = -side * 0.02;
+        P.track = false; P.target.set(aim.x, aim.y, 0.25);   // it carries on along its line, past your ear
         dodges++; rts.push(r.rt); fastest = fastest == null ? dur : Math.min(fastest, dur);
         await waitUntil(P.impact - 20);
         RX.noise(0.12, 0.35, 1800, 'bandpass');
@@ -1096,7 +1098,7 @@ RX.games.push((() => {
         if (!two && seq.length > 1) continue;
         crowd && crowd.set(0.11); setTimeout(() => crowd && crowd.set(0.06), 600);
       } else {
-        P.target.z = 0.25;
+        P.track = false; P.target.set(aim.x, aim.y, 0.25);
         await waitUntil(P.impact + 40);
         const cs = -side;   // the other hand finds you
         const C = launch(cs, cs === 1 ? 'hook' : 'straight', 40, face());
@@ -1126,7 +1128,7 @@ RX.games.push((() => {
   }
   return {
     id: 'box', title: 'SLIP!', color: '#c8102e', build, update, attract, run,
-    how: 'Slip the punch. Jab: go right. Straight: go left. Three hits and you are down.',
+    how: 'Jab: slip right. Straight: slip left.',
     keys: 'LEFT / RIGHT  OR TAP SIDES',
   };
 })());

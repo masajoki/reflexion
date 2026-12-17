@@ -72,6 +72,82 @@ const G = {}; // shared scenery helpers
     const d = new THREE.Vector3().subVectors(b, a), m = box(t, d.length(), t, c, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, p);
     m.quaternion.setFromUnitVectors(Y, d.normalize()); return m;
   };
+  // ---------- people: limbs and hands built from anatomy, not rods ----------
+  // A limb segment between two points: a loft of cross-sections along it (u 0..1 from a to b, w across, h along the
+  // 'up' hint), made at unit length and stretched to fit, so it can be re-aimed every frame with set(a, b, up).
+  const _sx = new THREE.Vector3(), _sy = new THREE.Vector3(), _sz = new THREE.Vector3(), _sm = new THREE.Matrix4();
+  G.seg = (profile, c, p) => {
+    const g = new THREE.Group(); p.add(g);
+    G.loft(profile.map(q => ({ z: q.u, w: q.w, t: q.h / 2 + (q.dy || 0), b: -q.h / 2 + (q.dy || 0), c: Math.min(q.w, q.h) * 0.3 })), c, g, 0.01);
+    g.set = (a, b, up) => {
+      _sz.subVectors(b, a); const L = _sz.length(); if (L < 1e-6) return g; _sz.multiplyScalar(1 / L);
+      _sx.crossVectors(up, _sz); if (_sx.lengthSq() < 1e-8) _sx.set(1, 0, 0).cross(_sz); _sx.normalize(); _sy.crossVectors(_sz, _sx);
+      g.quaternion.setFromRotationMatrix(_sm.makeBasis(_sx, _sy, _sz)); g.position.copy(a); g.scale.set(1, 1, L); return g;
+    };
+    return g;
+  };
+  // Arm cross-sections of an adult man (widths across, depths front-back, metres): upper arm ~10 cm through the biceps
+  // (32 cm round), forearm widest just below the elbow (~9 cm) narrowing to a flat wrist ~6 x 4 cm.
+  G.UPPER_ARM = [{ u: 0, w: 0.115, h: 0.11 }, { u: 0.18, w: 0.108, h: 0.104 }, { u: 0.5, w: 0.094, h: 0.1, dy: 0.004 }, { u: 0.8, w: 0.086, h: 0.084 }, { u: 1, w: 0.082, h: 0.074 }];
+  G.FOREARM = [{ u: 0, w: 0.084, h: 0.078 }, { u: 0.2, w: 0.092, h: 0.08 }, { u: 0.5, w: 0.078, h: 0.062 }, { u: 0.8, w: 0.064, h: 0.046 }, { u: 1, w: 0.06, h: 0.04 }];
+  // Hand. Frame: origin at the wrist joint, +y toward the fingers, +z out of the palm, +x toward the thumb (right hand;
+  // a left hand is the same mirrored). Joint layout from anatomy: the knuckles (MCP joints) ~9-10 cm from the wrist
+  // (2nd metacarpal ~70 mm, carpals ~25 mm), little finger's lower; each finger has three phalanges, lengths ~1 : 0.6 : 0.45,
+  // finger lengths after a 2024 photographic study (index 64, middle 71, ring 66, little 53 mm past the crease, which
+  // lies ~2 cm past the knuckle). The thumb's base joint (CMC) is at the wrist on the thumb side, NOT at the knuckle line:
+  // its metacarpal (~45 mm) leaves the palm there, then two phalanges (~32 and ~26 mm).
+  const FING = [   // MCP position (x, y), phalanx lengths, width
+    { x: 0.03, y: 0.094, L: [0.043, 0.025, 0.019], w: 0.02 },
+    { x: 0.009, y: 0.097, L: [0.047, 0.028, 0.02], w: 0.02 },
+    { x: -0.012, y: 0.092, L: [0.044, 0.026, 0.019], w: 0.019 },
+    { x: -0.031, y: 0.082, L: [0.036, 0.021, 0.017], w: 0.017 },
+  ];
+  const THUMB_CMC = new THREE.Vector3(0.024, 0.02, 0.01), THUMB_L = [0.045, 0.032, 0.026];
+  // two-bone reach: shoulder a, target t, bone lengths l1/l2, elbow pushed toward 'pole'; returns {mid, end}
+  G.ik2 = (a, t, l1, l2, pole) => {
+    const d = t.clone().sub(a), L = Math.min(d.length(), (l1 + l2) * 0.999), n = d.clone().normalize();
+    const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    const pp = pole.clone().sub(n.clone().multiplyScalar(pole.dot(n))).normalize();
+    return { mid: a.clone().addScaledVector(n, x).addScaledVector(pp, h), end: a.clone().addScaledVector(n, L) };
+  };
+  G.hand = (c, p, cuff) => {
+    const root = new THREE.Group(); p.add(root);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), DORSAL = V(0, 0, -1);
+    // palm: flat, wider at the knuckles; the thenar pad (thumb muscle) bulges on the thumb side of the palm
+    G.seg([{ u: 0, w: 0.058, h: 0.026 }, { u: 0.5, w: 0.08, h: 0.03 }, { u: 0.9, w: 0.086, h: 0.026 }, { u: 1, w: 0.082, h: 0.02 }], c, root).set(V(0, -0.005, 0), V(0, 0.098, 0), DORSAL);
+    G.seg([{ u: 0, w: 0.028, h: 0.022 }, { u: 0.5, w: 0.034, h: 0.03 }, { u: 1, w: 0.026, h: 0.022 }], c, root).set(V(0.014, 0.012, 0.006), V(0.026, 0.06, 0.012), V(0.4, 0, -1).normalize());
+    if (cuff) G.seg([{ u: 0, w: 0.07, h: 0.05 }, { u: 1, w: 0.066, h: 0.046 }], cuff, root).set(V(0, -0.04, 0), V(0, 0.01, 0), DORSAL);   // short glove cuff over the wrist
+    const fingers = FING.map(f => f.L.map((L, k) => G.seg([{ u: 0, w: f.w * (1 - k * 0.07), h: f.w * 0.88 * (1 - k * 0.07) }, { u: 1, w: f.w * (0.93 - k * 0.07), h: f.w * 0.8 * (1 - k * 0.07) }], c, root)));
+    const thumb = THUMB_L.map((L, k) => G.seg([{ u: 0, w: [0.03, 0.022, 0.021][k], h: [0.028, 0.02, 0.018][k] }, { u: 1, w: [0.024, 0.021, 0.018][k], h: [0.022, 0.018, 0.015][k] }], c, root));
+    const pts = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
+    // pose: per finger [MCP, PIP, DIP] flexion (radians, toward the palm) and spread; thumb: where its tip goes and
+    // which way its joints bend (FABRIK chain from the CMC joint, so the joints stay where a thumb's are)
+    root.pose = ({ flex, spread = [0.1, 0, -0.08, -0.16], thumbTip, thumbBend = V(-0.3, 0.2, 1) }) => {
+      FING.forEach((f, i) => {
+        let a = 0; const sp = spread[i], q = V(f.x, f.y, 0);
+        for (let k = 0; k < 3; k++) {
+          a += flex[i][k];
+          const d = V(Math.sin(sp) * Math.cos(a), Math.cos(sp) * Math.cos(a), Math.sin(a)), dor = V(0, -Math.sin(a), -Math.cos(a));
+          const e = q.clone().addScaledVector(d, f.L[k]); fingers[i][k].set(q, e, dor); q.copy(e);
+        }
+      });
+      // thumb: start bent toward thumbBend, then FABRIK to the tip target (root fixed at the CMC joint)
+      const T = thumbTip, n = THUMB_L.length;
+      pts[0].copy(THUMB_CMC);
+      const dir = T.clone().sub(THUMB_CMC).normalize(), bend = thumbBend.clone().normalize();
+      for (let k = 1; k <= n; k++) pts[k].copy(pts[k - 1]).addScaledVector(dir.clone().lerp(bend, k === 1 ? 0.5 : 0.15).normalize(), THUMB_L[k - 1]);
+      for (let it = 0; it < 12; it++) {
+        pts[n].copy(T);
+        for (let k = n - 1; k >= 0; k--) { const d = pts[k].clone().sub(pts[k + 1]).normalize(); pts[k].copy(pts[k + 1]).addScaledVector(d, THUMB_L[k]); }
+        pts[0].copy(THUMB_CMC);
+        for (let k = 1; k <= n; k++) { const d = pts[k].clone().sub(pts[k - 1]).normalize(); pts[k].copy(pts[k - 1]).addScaledVector(d, THUMB_L[k - 1]); }
+      }
+      // the thumbnail faces away from the palm and a little toward the thumb side
+      for (let k = 0; k < n; k++) thumb[k].set(pts[k], pts[k + 1], V(0.5, 0, -1).normalize());
+      return root;
+    };
+    return root;
+  };
   // wheel: tyre with compound band and lettering on the sidewall, covered 18" rim; returns the spinning group
   function f1wheel(x, z, r, w, p, band) {
     const s = Math.sign(x), g = group(x, r, z, p), spin = group(0, 0, 0, g);
@@ -193,6 +269,7 @@ const G = {}; // shared scenery helpers
     };
   };
 }
+RX.anat = G;   // the anatomical limbs and hands, for the other game files
 
 // =====================================================================
 // 1. F1 LIGHTS OUT
@@ -283,56 +360,96 @@ RX.games.push((() => {
       const car = { g, k, x0: slotX(k), z0: slotZ(k), v: 0, acc: RX.rnd(10.6, 11.6), react: RX.rnd(0.17, 0.3) };
       if (k === MY_SLOT) S.me = car; else S.cars.push(car);
     }
-    // our car seen from inside: no helmet in the way; a real F1 wheel with shift lights and a display
+    // our car seen from inside: no helmet in the way.
+    // The wheel after photos of a 2012 Caterham F1 wheel (Wikimedia Commons) and the 250-275 mm modern F1 wheel size:
+    // a carbon plate about 1.6x as wide as tall, two near-vertical grips ~38 mm thick, a row of 15 shift lights
+    // over a screen in the middle, buttons and rotaries round it.
     S.me.g.userData.driver.forEach(m => m.visible = false);
-    const wh = group(0, 0.66, -0.16, S.me.g); wh.rotation.x = -0.75;   // close to the chest, as in driver's-eye footage
-    box(0.25, 0.12, 0.03, 0x1b1c20, 0, 0, 0, wh);
-    for (const s of [-1, 1]) { const gr = RX.cyl(0.03, 0.16, 0x0e0e10, s * 0.145, -0.01, 0.005, wh, 8); gr.rotation.z = s * 0.15; }
-    box(0.09, 0.05, 0.004, RX.basic(0x0d2a3a), 0, 0.0, 0.017, wh);
-    box(0.05, 0.012, 0.002, RX.basic(0x7ff0ff), 0, 0.005, 0.02, wh);
-    // your hands on the wheel: gloved fists round both grips, thumbs over the front, forearms back to the shoulders
-    const GLV = 0xe9e9ec, KN = 0x26272c, CUF = 0xd62828, car = S.me.g, V = (a, b, c) => new THREE.Vector3(a, b, c);
-    wh.updateMatrixWorld(true);
+    const wh = group(0, 0.66, -0.16, S.me.g);   // upright (an F1 wheel stands vertical, unlike a road car's), close to the chest
+    const CARB = 0x1d1e22, GRIP = 0x111113, V = (a, b, c) => new THREE.Vector3(a, b, c);
+    box(0.17, 0.125, 0.024, CARB, 0, 0, 0, wh);                           // centre plate
+    box(0.2, 0.022, 0.024, CARB, 0, 0.068, 0, wh);                       // top edge, round the light bar, out to the grips
     for (const s of [-1, 1]) {
-      // as in driver's-eye footage: the hands come up from below, backs toward you; you see the back of the hand,
-      // the knuckles at the top; the fingers curl away behind the grip.
-      // Hand frame: z runs wrist -> knuckles (up the grip), -y is the back of the hand (toward you), x across.
-      const lean = group(s * 0.15, 0, 0.0, wh); lean.rotation.z = s * 0.22;
-      const h = group(0, -0.055, 0.034, lean); h.rotation.x = -Math.PI / 2;
-      const L = (secs, c = GLV, p = h) => G.loft(secs, c, p, 0.012);
-      L([                                                                          // back of the hand: narrow at the wrist, widest at the knuckles
-        { z: 0.0, w: 0.058, b: -0.02, t: 0.016, c: 0.014 },
-        { z: 0.035, w: 0.074, b: -0.024, t: 0.016, c: 0.014 },
-        { z: 0.075, w: 0.084, b: -0.022, t: 0.014, c: 0.012 },
-        { z: 0.095, w: 0.086, b: -0.018, t: 0.014, c: 0.012 },
-      ]);
-      L([                                                                          // fingers: up over the top of the grip, then curling away behind it
-        { z: 0.094, w: 0.084, b: -0.017, t: 0.012, c: 0.01 },
-        { z: 0.118, w: 0.08, b: -0.008, t: 0.02, c: 0.01 },
-        { z: 0.13, w: 0.076, b: 0.008, t: 0.036, c: 0.01 },
-        { z: 0.132, w: 0.072, b: 0.03, t: 0.056, c: 0.01 },
-      ]);
-      L([{ z: -0.07, w: 0.07, b: -0.026, t: 0.026, c: 0.02 }, { z: 0.004, w: 0.066, b: -0.024, t: 0.022, c: 0.018 }], CUF);   // glove cuff
-      h.updateMatrixWorld(true);
-      const wr = car.worldToLocal(h.localToWorld(V(0, 0, -0.07)));
-      const el = V(s * 0.25, 0.45, 0.12), sh = V(s * 0.2, 0.62, 0.42);
-      G.rod(wr, el, 0.04, 0x2b2d33, car);                                      // forearm (race suit)
-      G.rod(el, sh, 0.048, 0x2b2d33, car);                                     // upper arm
+      box(0.035, 0.068, 0.024, CARB, s * 0.1, -0.03, 0, wh);             // lower wing to the grip; above it the open hole for the thumb
+      const gp = group(s * 0.125, 0, -0.004, wh); gp.rotation.z = s * 0.06;  // grips lean in a little at the top
+      RX.cyl(0.019, 0.14, GRIP, 0, 0, 0, gp, 10);
     }
+    // your hands on the grips (photo of a driver's hands on a 2022 F1 wheel, and the elbows-in driving position):
+    // palm against the grip, back of the glove out and toward you, fingers round the outside and back of the grip
+    // where the paddles are, thumb up over the front with its tip in the hole beside the grip; forearms come up from
+    // below, elbows in against the body. Built for the right hand; the left is the mirror image.
+    const GLV = 0xe6e6ea, SUIT = 0x2b2d33, CUF = 0xd62828, car = S.me.g;
+    const suit = prof => prof.map(q => ({ ...q, w: q.w * 1.12, h: q.h * 1.12 }));
+    for (const s of [-1, 1]) {
+      const hw = group(0, 0, 0, wh); hw.scale.x = s;                       // right-hand frame for this side
+      const hand = G.hand(GLV, hw, CUF);
+      // hand axes in the wheel's frame: palm (+z) toward the centre, fingers (+y) forward and up, thumb side (+x) up
+      const pz = V(-1, 0, 0), py = V(0, 0.45, -0.89).normalize(), px = py.clone().cross(pz).normalize();
+      const B = new THREE.Matrix4().makeBasis(px, py, pz);
+      hand.quaternion.setFromRotationMatrix(B);
+      // the grip runs across the palm just below the knuckles, 3.3 cm out of the palm (grip radius + palm)
+      const onGrip = V(0.125, 0.0, -0.004), inHand = V(0.0, 0.068, 0.034);
+      hand.position.copy(onGrip).sub(inHand.clone().applyMatrix4(B));
+      const thumbTip = V(0.092, 0.04, 0.004).sub(hand.position).applyMatrix4(B.clone().transpose());   // tip in the hole
+      hand.pose({ flex: [[0.95, 1.25, 0.6], [1.0, 1.3, 0.6], [1.05, 1.3, 0.6], [1.15, 1.3, 0.55]], spread: [0.04, 0, -0.04, -0.09], thumbTip, thumbBend: V(-0.2, 0.3, 1) });
+      // arm: race-suit forearm from the wrist down to the elbow at your side, upper arm up to the shoulder
+      wh.updateMatrixWorld(true);
+      const wr = car.worldToLocal(hand.localToWorld(V(0, -0.06, 0))), up = car.worldToLocal(hand.localToWorld(V(0, -0.06, -1))).sub(wr).normalize();
+      const el = V(s * 0.19, 0.47, 0.2), sh = V(s * 0.2, 0.62, 0.42);
+      G.seg(suit(G.FOREARM), SUIT, car).set(el, wr, up);                 // (profile runs elbow -> wrist)
+      G.seg(suit(G.UPPER_ARM), SUIT, car).set(sh, el, V(0, 0, -1));
+    }
+    // 15 shift lights: 5 green, 5 red, 5 blue
     S.leds = [];
-    for (let i = 0; i < 9; i++) S.leds.push(box(0.012, 0.008, 0.004, RX.basic(0x202020), -0.064 + i * 0.016, 0.045, 0.017, wh));
-    for (const [x, y, c] of [[-0.085, -0.03, 0xd62828], [0.085, -0.03, 0x2f7fd6], [-0.085, 0.02, 0xf2d23a], [0.085, 0.02, 0x2a9d4f]]) RX.cyl(0.011, 0.01, c, x, y, 0.017, wh, 8).rotation.x = Math.PI / 2;
+    box(0.14, 0.016, 0.006, 0x0a0a0c, 0, 0.066, 0.014, wh);
+    for (let i = 0; i < 15; i++) S.leds.push(box(0.0062, 0.008, 0.003, new THREE.MeshBasicMaterial({ color: 0x202020 }), -0.0616 + i * 0.0088, 0.066, 0.0175, wh));
+    // the screen: rev graph, gear, revs
+    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 80;
+    S.dash = { cv, ctx: cv.getContext('2d'), tex: new THREE.CanvasTexture(cv), key: '' };
+    S.dash.tex.magFilter = THREE.NearestFilter; S.dash.tex.minFilter = THREE.LinearFilter;
+    box(0.116, 0.062, 0.004, 0x050506, 0, 0.018, 0.0125, wh);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.108, 0.054), new THREE.MeshBasicMaterial({ map: S.dash.tex }));
+    scr.position.set(0, 0.018, 0.0148); wh.add(scr);
+    // buttons and rotaries round the screen
+    for (const [x, y, c] of [[-0.07, 0.03, 0xf2d23a], [-0.072, 0.005, 0xd62828], [-0.072, -0.02, 0x2a9d4f], [0.07, 0.03, 0xffffff], [0.072, 0.005, 0x2f7fd6], [0.072, -0.02, 0xf2d23a]])
+      RX.cyl(0.0075, 0.008, c, x, y, 0.014, wh, 8).rotation.x = Math.PI / 2;
+    for (const [x, c] of [[-0.045, 0x2a9d4f], [0, 0xf2d23a], [0.045, 0x2f7fd6]]) {
+      RX.cyl(0.013, 0.004, c, x, -0.038, 0.013, wh, 10).rotation.x = Math.PI / 2;
+      RX.cyl(0.0095, 0.012, 0x16171a, x, -0.038, 0.016, wh, 8).rotation.x = Math.PI / 2;
+      box(0.004, 0.012, 0.004, 0xdddddd, x, -0.034, 0.022, wh);
+    }
     S.t = 0; reset();
+  }
+  // the wheel's screen: a bar graph of the revs, the gear in the middle, revs and speed
+  const SHIFT_RPM = 11900, GEAR_KMH = [80, 110, 140, 170, 200, 235, 280, 340];   // speed in each gear at the shift point
+  function drawDash() {
+    const D = S.dash, rpm = Math.round(S.rpm / 50) * 50, kmh = Math.round(S.me.v * 3.6), key = rpm + '/' + S.gear + '/' + kmh;
+    if (key === D.key) return; D.key = key;
+    const c = D.ctx, W = 160, H = 80;
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    const N = 20;                                              // 20 bars from 4,000 to 12,000 rpm, rising left to right
+    for (let i = 0; i < N; i++) {
+      const r = 4000 + (i + 1) * 8000 / N, on = rpm >= r - 1, h = 8 + i * 1.3;
+      c.fillStyle = on ? (r > 11000 ? '#4a70ff' : r > 9800 ? '#ff3030' : '#40ff50') : '#222';
+      c.fillRect(3 + i * 7.8, 36 - h, 6, h);
+    }
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = 'bold 42px monospace'; c.fillText(S.gear ? String(S.gear) : 'N', W / 2, 60);
+    c.font = 'bold 15px monospace'; c.fillStyle = '#9fe8ff';
+    c.textAlign = 'left'; c.fillText(String(rpm), 2, 62);
+    c.textAlign = 'right'; c.fillText(String(kmh), W - 2, 62);
+    D.tex.needsUpdate = true;
   }
   function setLights(n) { S.lamps.forEach((col, u) => col.forEach(L => L.material.color.setHex(u < n ? LAMP_ON : LAMP_OFF))); }
   // the driver's eyes. The car only hums with the engine.
   function place(v = 0) {
     const p = S.me.g.position, hum = Math.sin(S.t * 90) * 0.0007 * v;
-    RX.setCam([p.x, 0.84 + hum, p.z + 0.14], [p.x, 1.25 + hum, p.z - 12], 70);
+    RX.setCam([p.x, 0.77 + hum, p.z + 0.14], [p.x, 1.1 + hum, p.z - 12], 70);
   }
   function reset() {
     for (const c of [S.me, ...S.cars]) { c.g.position.set(c.x0, 0, c.z0); c.v = 0; c.go = null; }
     S.lightsOut = null; S.revs = false; S.creep = 0; setLights(0); for (const c of S.cars) c.xT = null; place();
+    S.rpm = 4500; S.gear = 0; S.shiftT = -1;
   }
   function drive(c, dt, go) {
     if (!go) return;
@@ -361,13 +478,24 @@ RX.games.push((() => {
       if (c.xT != null && c !== me) c.g.position.x += Math.max(-2.5 * dt, Math.min(2.5 * dt, c.xT - c.g.position.x));
     }
     if (S.creep > 0) { const d = Math.min(S.creep, dt * 1.2); me.g.position.z -= d; S.creep -= d; }
-    if (S.eng) {
-      if (me.go) S.eng.set(140 + me.v * 6, 0.09);
-      else S.eng.set(S.revs ? 175 + Math.sin(S.t * 23) * 22 + Math.random() * 14 : 92, S.revs ? 0.08 : 0.05);
+    // revs: ~4,500 idle; on the grid first gear in and the revs held at ~11,000 (launch revs are 10-12,000);
+    // off the line the clutch slips at ~10,000 until the car catches up, then up to 11,900 and the next gear, eight in all
+    if (me.go) {
+      if (S.gear < 1) S.gear = 1;
+      const wheelRpm = me.v * 3.6 / GEAR_KMH[S.gear - 1] * SHIFT_RPM, slip = Math.max(0, 10000 - (S.t - S.goT) * 1500);
+      S.rpm = Math.max(wheelRpm, slip);
+      if (S.rpm >= SHIFT_RPM && S.gear < 8) { S.gear++; S.shiftT = S.t; S.rpm = me.v * 3.6 / GEAR_KMH[S.gear - 1] * SHIFT_RPM; }
+    } else {
+      if (S.revs) S.gear = 1;
+      const tg = S.revs ? 11000 + Math.sin(S.t * 23) * 260 + Math.sin(S.t * 7.3) * 180 + Math.random() * 120 : 4500 + Math.random() * 60;
+      S.rpm += (tg - S.rpm) * Math.min(1, dt * 12);
     }
+    if (S.eng) S.eng.set(S.rpm * 0.0158, me.go ? (S.t - S.shiftT < 0.04 ? 0.04 : 0.09) : S.revs ? 0.08 : 0.05);
     me.g.userData.rain.material.color.setHex(Math.floor(S.t * 4) % 2 && S.revs ? 0xff2020 : 0x5a1010);
-    const rev = me.go ? Math.min(1, 0.55 + (me.v % 22) / 40) : S.revs ? 0.75 + Math.sin(S.t * 23) * 0.12 : 0.2;
-    S.leds.forEach((l, i) => l.material.color.setHex(rev * 9 > i + 0.5 ? (i < 3 ? 0x30ff40 : i < 6 ? 0xff2020 : 0x4060ff) : 0x202020));
+    // the screen already graphs the revs, so the light bar is only the shift cue: all 15 flash blue just before the shift
+    const shiftNow = me.go && S.rpm >= SHIFT_RPM - 350 && S.gear < 8, flash = shiftNow && Math.floor(S.t * 24) % 2 === 0;
+    S.leds.forEach(l => l.material.color.setHex(flash ? 0x3060ff : 0x202020));
+    drawDash();
     place(S.revs || me.go ? 1 : 0.4);
   }
   function attract(dt, t) {
@@ -382,7 +510,7 @@ RX.games.push((() => {
     S.eng = RX.engineLoop(92, 0.05);
     {
       reset();
-      RX.trialLabel(''); RX.msg(''); RX.hint('GO WHEN ALL FIVE LIGHTS GO OUT');
+      RX.trialLabel(''); RX.msg(''); RX.hint('GO WHEN THE LIGHTS GO OUT');
       await RX.sleep(1500);
       S.revs = true;
       let early = null;
@@ -398,19 +526,19 @@ RX.games.push((() => {
       } else if (r.miss) {
         S.revs = false; RX.msg('NO REACTION', '', '#ff4b4b'); res.push({ miss: true });
       } else {
-        S.me.go = true; S.revs = false; RX.sfx.good();
+        S.me.go = true; S.goT = S.t; S.revs = false; RX.sfx.good();
         RX.msg((r.rt / 1000).toFixed(3) + 's');
         res.push({ rt: r.rt });
       }
-      await RX.sleep(2600);
+      await RX.sleep(r.rt ? 4600 : 2600);   // long enough to see the shifts
     }
     RX.stopLoops(); S.eng = null;
     return G.oneShot(res[0], 150, 400, 'JUMP START');
   }
   return {
     id: 'f1', title: 'LIGHTS OUT', color: '#ff1a10', build, update, attract, run,
-    how: 'Go when all five lights go out.',
-    keys: 'SPACE / TAP  -  ONE START',
+    how: 'Go when the lights go out.',
+    keys: 'SPACE / TAP',
   };
 })());
 
@@ -533,8 +661,8 @@ RX.games.push((() => {
   }
   return {
     id: 'sprint', title: '100M START', color: '#c0462f', build, update, run,
-    how: 'Go on the gun. Under 0.100s is a false start.',
-    keys: 'SPACE / TAP  -  ONE RACE',
+    how: 'Go on the gun.',
+    keys: 'SPACE / TAP',
   };
 })());
 
@@ -620,7 +748,7 @@ RX.games.push((() => {
     const crowd = RX.crowdLoop(0.05);
     {
       reset();
-      RX.trialLabel(''); RX.msg(''); RX.hint('GO ON THE BEEP AND LIGHT');
+      RX.trialLabel(''); RX.msg(''); RX.hint('GO ON THE BEEP');
       await RX.sleep(1000);
       RX.tone(2650, 1.1, 'sine', 0.1); RX.tone(2780, 1.1, 'sine', 0.05);       // referee's long whistle
       await RX.sleep(1300);
@@ -648,8 +776,8 @@ RX.games.push((() => {
   }
   return {
     id: 'swim', title: 'TAKE YOUR MARKS', color: '#1e88c8', build, update, run,
-    how: 'Dive on the beep. Move before it and you are out.',
-    keys: 'SPACE / TAP  -  ONE START',
+    how: 'Dive on the beep.',
+    keys: 'SPACE / TAP',
   };
 })());
 
@@ -770,7 +898,7 @@ RX.games.push((() => {
     const crowd = RX.crowdLoop(0.05);
     for (let k = 0; k < 5; k++) {
       reset();
-      RX.trialLabel(`KICK ${k + 1}/5`); RX.hud(`SAVES ${saves}`); RX.msg(''); RX.hint('DIVE WHERE THE BALL GOES  ← ↑ →');
+      RX.trialLabel(`KICK ${k + 1}/5`); RX.hud(`SAVES ${saves}`); RX.msg(''); RX.hint('DIVE THE WAY THE BALL GOES');
       await RX.sleep(1100);
       whistle(); await RX.sleep(450);
       S.phase = 'runup'; S.ru = 0; S.ruDur = RX.rnd(1.0, 1.9); crowd && crowd.set(0.02);
@@ -815,6 +943,6 @@ RX.games.push((() => {
   return {
     id: 'pk', title: 'PENALTY SAVE', color: '#5cab45', build, update, run,
     how: 'Dive the way the ball goes.',
-    keys: '← ↑ →  /  TAP  -  5 KICKS',
+    keys: '← ↑ →  /  TAP',
   };
 })());

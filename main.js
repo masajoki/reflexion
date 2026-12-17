@@ -68,7 +68,7 @@
     };
   }
 
-  const panels = ['menu', 'intro', 'result', 'deca'];
+  const panels = ['menu', 'intro', 'result', 'deca', 'confirm'];
   const show = id => { panels.forEach(p => $(p).classList.toggle('on', p === id)); };
   const hudOn = on => { $('top').hidden = !on; if (!on) { RX.msg(''); RX.hint(''); RX.hud(''); RX.trialLabel(''); } };
   const cardW = id => Math.max(200, $(id).querySelector('.card').clientWidth - 48);
@@ -115,8 +115,19 @@
     }).join('');
     btn($('decaBtn'), `ALL ${NG} IN A ROW`, true);
     $('decaBest').innerHTML = best[ALL] ? T(`BEST TOTAL ${best[ALL].points}`, { color: C.hot }) : '';
-    armReset($('resetAll'), 'RESET ALL RECORDS', () => { resetRecords(); renderMenu(); });
+    btn($('resetAll'), 'RESET ALL RECORDS'); $('resetAll').onclick = () => { RX.audio(); renderConfirm(); };
     redraw = renderMenu;
+  }
+  // confirmation screen before wiping every record
+  function renderConfirm() {
+    show('confirm');
+    const w = cardW('confirm');
+    $('cTitle').innerHTML = T('RESET ALL RECORDS?', { size: 2.5, color: C.white, width: w });
+    $('cText').innerHTML = T('Every best and every score will be deleted.', { color: C.ink, width: w });
+    btn($('cYes'), 'RESET', true); btn($('cNo'), 'CANCEL');
+    $('cYes').onclick = () => { RX.audio(); resetRecords(); show('menu'); renderMenu(); };
+    $('cNo').onclick = () => { RX.audio(); show('menu'); renderMenu(); };
+    redraw = renderConfirm;
   }
   $('grid').addEventListener('click', e => { const b = e.target.closest('.g'); if (b) { RX.audio(); deca = null; openGame(+b.dataset.i); } });
   $('decaBtn').addEventListener('click', () => { RX.audio(); deca = { results: [] }; openGame(0); });

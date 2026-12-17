@@ -86,6 +86,7 @@ const RX = (() => {
 
   function newScene(o = {}) {
     scene = new THREE.Scene();
+    camera.near = o.near || 0.05; camera.updateProjectionMatrix();   // a game can bring the near plane in (a glove right at the lens)
     try { RX.afterRender = null; } catch (e) { }
     while (camera.children.length) camera.remove(camera.children[0]);
     camera.rotation.set(0, 0, 0); camera.up.set(0, 1, 0);
@@ -137,8 +138,23 @@ const RX = (() => {
       if (cEnd != null) { end = group(0, -len2, 0, b); box(w * 1.05, endH, endH === 0.08 ? 0.24 : w, cEnd, 0, -endH / 2, endH === 0.08 ? 0.06 : 0, end); }
       return [a, b, end];
     };
-    const [lSh, lEl] = limb(spine, -0.25, 0.52, 0.3, 0.28, 0.1, C.arms ?? C.shirt, C.skin, C.glove ?? C.skin, 0.09);
-    const [rSh, rEl] = limb(spine, 0.25, 0.52, 0.3, 0.28, 0.1, C.arms ?? C.shirt, C.skin, C.glove ?? C.skin, 0.09);
+    // anatomy: arms shaped like arms (shoulder, biceps, forearm, flat wrist) and real hands (RX.anat, games1.js).
+    // C.palms: 'in' (hanging, palms to the thighs, thumbs forward) or 'down'; C.handPose: a pose for RX.anat hands.
+    const V = (a, b, c) => new THREE.Vector3(a, b, c);
+    const armA = x => {
+      const A = RX.anat, sx = Math.sign(x), down = C.palms === 'down';
+      const a = group(x, 0.52, 0, spine), b = group(0, -0.3, 0, a), end = group(0, -0.27, 0, b);
+      A.seg(A.UPPER_ARM, C.arms ?? C.shirt, a).set(V(0, 0.02, 0), V(0, -0.3, 0), V(0, 0, 1));
+      A.seg(A.FOREARM, C.skin, b).set(V(0, 0, 0), V(0, -0.27, 0), down ? V(0, 0, 1) : V(sx, 0, 0));
+      // the hand model is a right hand; the arm at +x (this figure faces +z) is its left, so that one is mirrored
+      const hg = new THREE.Group(); hg.matrixAutoUpdate = false; end.add(hg);
+      hg.matrix.makeBasis(down ? V(-sx, 0, 0) : V(0, 0, 1), V(0, -1, 0), down ? V(0, 0, -1) : V(-sx, 0, 0));
+      A.hand(C.glove ?? C.skin, hg).pose(C.handPose || { flex: [[0.35, 0.5, 0.25], [0.4, 0.55, 0.25], [0.45, 0.6, 0.25], [0.5, 0.6, 0.25]], thumbTip: V(0.045, 0.07, 0.03) });
+      return [a, b, end];
+    };
+    const arm = x => C.anatomy && RX.anat ? armA(x) : limb(spine, x, 0.52, 0.3, 0.28, 0.1, C.arms ?? C.shirt, C.skin, C.glove ?? C.skin, 0.09);
+    const [lSh, lEl] = arm(-0.25);
+    const [rSh, rEl] = arm(0.25);
     const [lHip, lKn, lAn] = limb(hips, -0.1, -0.06, 0.44, 0.44, 0.13, C.legs ?? C.shorts, C.legs ?? C.skin, C.shoes, 0.08);
     const [rHip, rKn, rAn] = limb(hips, 0.1, -0.06, 0.44, 0.44, 0.13, C.legs ?? C.shorts, C.legs ?? C.skin, C.shoes, 0.08);
     const J = { root, hips, spine, neck, lSh, lEl, rSh, rEl, lHip, lKn, rHip, rKn, lAn, rAn, head };
