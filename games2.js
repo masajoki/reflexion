@@ -9,35 +9,59 @@ RX.games.push((() => {
   let S = {};
   const V0 = 120 / 3.6;            // 120 km/h
   const A_LEAD = 8.5, A_YOU = 12;     // braking, m/s^2: your brakes bite harder than his
-  const A_GAS = 4.5, LB_T = 1.1;      // flat-out acceleration; how long he stays on the brakes
-  // how close you sit on his bumper, stop after stop. Measured in play, the gap you lose is about 5.5 rt^2 m,
-  // so each step needs a quicker foot: 1.7 m lets you react in ~0.55 s, 0.78 m ~0.37 s, 0.5 m ~0.30 s, 0.25 m ~0.21 s
-  const TARGET = [1.7, 1.3, 1.0, 0.78, 0.62, 0.5, 0.41, 0.34, 0.29, 0.25];
+  const A_GAS = 9, LB_T = 1.1;        // foot to the floor: hard acceleration; how long he stays on the brakes
+  // the closest point of your surges onto his bumper, stop after stop, with no end: 18% closer every clean stop.
+  // Your foot stays flat until you brake, so a reaction rt costs about 4.25 rt^2 (him slowing while you don't)
+  // + (8.5 rt)^2 / 7 (your harder brakes catching up) = 14.6 rt^2 m. The reaction you can afford shrinks each time:
+  // 4 m ~0.52 s, 2.2 m ~0.39 s, 1.2 m ~0.29 s, 0.67 m ~0.21 s, 0.37 m ~0.16 s ...
+  const TARGET = lv => Math.max(0.05, 4 * Math.pow(0.82, lv));
+  const SURGE = 0.75;   // you lunge up to the target and drop back to target + 2 * SURGE, again and again
   const START_GAP = 20;
-  function sedan(color) {
-    const g = group();
-    box(1.8, 0.6, 4.3, color, 0, 0.6, 0, g);
-    box(1.6, 0.5, 2.2, color, 0, 1.15, 0.2, g);
-    box(1.5, 0.38, 0.05, 0x1d2a44, 0, 1.15, 1.31, g);           // rear window (car faces -z, rear = +z)
-    box(1.82, 0.18, 0.1, 0x1d1d22, 0, 0.32, 2.16, g);           // bumper
-    const plate = RX.sign('REFLEX', 0.5, 0.14, { bg: '#f1f1f1', fg: '#1d1d22', w: 96, h: 28 }, g); plate.position.set(0, 0.5, 2.16);
+  // the car ahead: a rear-engined sports coupe in the 911 mould - long sloping fastback, wide rear hips,
+  // a full-width light bar across the tail and a small ducktail. Faces -z; its tail (+z) is toward you.
+  function coupe(color) {
+    const g = group(), M = RX.mat(color), GLASS = 0x1a2233, BLK = 0x16171a;
+    G.loft([   // body: nose to tail, hips wider than the front wings
+      { z: -2.15, w: 1.6, t: 0.6, b: 0.2, c: 0.16 },
+      { z: -1.55, w: 1.8, t: 0.74, b: 0.16, c: 0.14 },
+      { z: -0.5, w: 1.79, t: 0.76, b: 0.16, c: 0.1 },
+      { z: 0.7, w: 1.88, t: 0.8, b: 0.16, c: 0.14 },
+      { z: 1.6, w: 1.9, t: 0.82, b: 0.18, c: 0.16 },
+      { z: 2.12, w: 1.8, t: 0.8, b: 0.26, c: 0.16 },
+    ], M, g);
+    G.loft([   // cabin: steep screen, round roof, long slope down to the tail
+      { z: -0.55, w: 1.5, t: 0.77, b: 0.7, c: 0.02 },
+      { z: -0.05, w: 1.32, t: 1.27, b: 0.7, c: 0.3 },
+      { z: 0.55, w: 1.3, t: 1.3, b: 0.7, c: 0.3 },
+      { z: 1.45, w: 1.36, t: 0.98, b: 0.7, c: 0.22 },
+      { z: 2.0, w: 1.5, t: 0.85, b: 0.7, c: 0.12 },
+    ], M, g);
+    // rear window on the slope, side glass
+    const rw = box(1.0, 0.02, 0.86, GLASS, 0, 1.15, 1.02, g); rw.rotation.x = Math.atan2(1.3 - 0.98, 1.45 - 0.55);
+    for (const s of [-1, 1]) { const sg = box(0.02, 0.3, 1.1, GLASS, s * 0.62, 1.0, 0.35, g); sg.rotation.z = s * 0.28; }
+    box(1.42, 0.05, 0.26, color, 0, 0.87, 1.98, g);                        // ducktail lip
+    box(0.9, 0.02, 0.3, BLK, 0, 0.84, 1.7, g);                             // engine-lid grille
+    box(1.86, 0.2, 0.08, BLK, 0, 0.32, 2.14, g);                          // rear bumper / diffuser
+    for (const s of [-1, 1]) RX.cyl(0.045, 0.1, 0x8a8d94, s * 0.18, 0.3, 2.18, g, 8).rotation.x = Math.PI / 2;   // exhausts
+    const plate = RX.sign('REFLEX', 0.5, 0.12, { bg: '#f1f1f1', fg: '#1d1d22', w: 96, h: 24 }, g); plate.position.set(0, 0.52, 2.16);
     const tl = [], ind = [], glow = [];
-    for (const x of [-0.7, 0.7]) {
-      const m = box(0.5, 0.24, 0.06, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), x - (x < 0 ? -0.05 : 0.05), 0.8, 2.17, g); tl.push(m);
-      const a = box(0.14, 0.24, 0.06, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), x + (x < 0 ? -0.24 : 0.24), 0.8, 2.17, g); ind.push(a);
-      // the glow round a lit brake light, so it reads from 10+ m away like a real one does
-      const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.42), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-      gw.position.set(x - (x < 0 ? -0.05 : 0.05), 0.8, 2.22); gw.visible = false; g.add(gw); glow.push(gw);
+    const lamp = (w, h, x, y) => box(w, h, 0.04, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), x, y, 2.16, g);
+    tl.push(lamp(1.2, 0.045, 0, 0.74));                                    // full-width light bar
+    for (const x of [-0.72, 0.72]) {
+      tl.push(lamp(0.3, 0.1, x, 0.74));
+      ind.push(box(0.1, 0.1, 0.04, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), x + (x < 0 ? -0.2 : 0.2), 0.74, 2.15, g));
+      const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.32), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      gw.position.set(x, 0.74, 2.2); gw.visible = false; g.add(gw); glow.push(gw);
     }
-    const hb = box(0.7, 0.09, 0.05, new THREE.MeshBasicMaterial({ color: 0x3a0e0e }), 0, 1.42, 1.32, g); tl.push(hb);
-    { const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.22), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
-      gw.position.set(0, 1.42, 1.37); gw.visible = false; g.add(gw); glow.push(gw); }
-    for (const [x, z] of [[-0.85, -1.4], [0.85, -1.4], [-0.85, 1.4], [0.85, 1.4]]) { const w = cyl(0.34, 0.25, 0x1b1b1f, x, 0.34, z, g, 10); w.rotation.z = Math.PI / 2; }
+    { const gw = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.12), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+      gw.position.set(0, 0.74, 2.2); gw.visible = false; g.add(gw); glow.push(gw); }
+    tl.push(box(0.4, 0.03, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), 0, 0.9, 2.1, g));   // third brake light in the ducktail
+    for (const [x, z] of [[-0.82, -1.35], [0.82, -1.35], [-0.86, 1.3], [0.86, 1.3]]) { const w = cyl(z > 0 ? 0.34 : 0.32, z > 0 ? 0.3 : 0.24, 0x1b1b1f, x, z > 0 ? 0.34 : 0.32, z, g, 12); w.rotation.z = Math.PI / 2; }
     return { g, tl, ind, glow };
   }
   function build() {
     RX.newScene({ skyTop: 0x2a6fdb, skyHz: 0xbfe3ff, fogFar: 380 });
-    RX.terrain({ size: 3000, seg: 70, colors: [0x5aa844, 0x7cbf4a, 0x4f9a3a, 0xc8b45a, 0x8fc455], height: (x, z) => Math.abs(x) < 14 ? -0.05 : Math.min(30, (Math.abs(x) - 14) * 0.12) * (0.6 + 0.4 * Math.sin(z * 0.01 + x * 0.02)) });
+    RX.terrain({ size: 3000, seg: 70, colors: [0x5aa844, 0x7cbf4a, 0x4f9a3a, 0x8fc455], height: (x, z) => Math.abs(x) < 50 ? -0.05 : Math.min(30, (Math.abs(x) - 50) * 0.12) * (0.6 + 0.4 * Math.sin(z * 0.01 + x * 0.02)) });   // flat for 50 m each side: the mesh is coarse, a slope any nearer pokes through the road
     G.mountains(560, 16);
     box(8, 0.04, 2800, 0x45474d, 0, 0.0, -1200);
     box(0.15, 0.05, 2800, 0xf1f1f1, -3.7, 0.03, -1200); box(0.15, 0.05, 2800, 0xf1f1f1, 3.7, 0.03, -1200);
@@ -45,43 +69,48 @@ RX.games.push((() => {
       const z = 80 - k * 6;
       if (k % 2) box(0.15, 0.05, 3, 0xf1f1f1, 0, 0.03, z);
       if (k % 4 === 0) { box(0.12, 1.0, 0.12, 0xf1f1f1, -5, 0.5, z); box(0.13, 0.2, 0.13, 0xd62828, -5, 0.9, z); box(0.12, 1.0, 0.12, 0xf1f1f1, 5, 0.5, z); box(0.13, 0.2, 0.13, 0xd62828, 5, 0.9, z); }
-      // (everything here repeats every 280 posts = 1680 m, so the drive can loop without a jump)
+      // (everything here repeats every 140 posts = 840 m, so the drive can loop without a jump)
       if (k % 5 === 0) G.tree(-12 - (k * 7) % 20, z, 1 + (k % 4) * 0.25);
       if (k % 7 === 0) G.tree(13 + (k * 5) % 20, z + 2, 1.2);
-      if (k % 40 === 10) { box(0.2, 5, 0.2, 0x8a8f99, 6.5, 2.5, z); RX.sign(['DON\'T', 'TAILGATE'], 3, 1.4, { bg: '#2a7a3a', fg: '#fff', w: 192, h: 96 }).position.set(6.5, 4.4, z + 0.12); }
+      if (k % 70 === 10) { box(0.2, 5, 0.2, 0x8a8f99, 6.5, 2.5, z); RX.sign(['DON\'T', 'TAILGATE'], 3, 1.4, { bg: '#2a7a3a', fg: '#fff', w: 192, h: 96 }).position.set(6.5, 4.4, z + 0.12); }
     }
-    S.lead = sedan(0x2f7fd6);
-    // our car, built around the driver's eye (camera space; the car points to -z)
-    const c = RX.camera, V3 = (x, y, z) => new THREE.Vector3(x, y, z), DK = 0x23252b;
-    // hood: one piece, wider than the cabin, hinged at the base of the windscreen so it can only fold up
-    S.hood = group(0, 0, -0.96, c);
-    G.loft([
-      { z: 0, w: 1.74, t: -0.43, b: -0.5, c: 0.004 },
-      { z: -1.55, w: 1.7, t: -0.5, b: -0.57, c: 0.004 },
-    ], RX.mat(0xd62828), S.hood);
-        // cowl and dashboard fill everything between the glass and the hood: no gaps
-    box(2.0, 0.22, 0.62, DK, 0, -0.47, -0.68, c);                                          // (shallow, so the footwell below stays open)
-    box(1.9, 0.05, 0.06, 0x111214, 0, -0.39, -0.975, c);                                 // wiper cowl
-    // windscreen frame: A-pillars run from the scuttle up into the roof header
+    S.lead = coupe(0x2f6fd0);
+    // our car: a left-hand-drive open two-seater, built around the driver's eye (camera space; the car points to -z).
+    // You sit on the left, so the car's centre line is CX to your right. Overhead: only the windscreen frame and mirror.
+    const c = RX.camera, V3 = (x, y, z) => new THREE.Vector3(x, y, z), DK = 0x23252b, RED = RX.mat(0xd62828), CX = 0.38;
+    // front: low bonnet between two raised wings with the headlamps on top; hinged at the screen so it can fold up
+    S.hood = group(CX, 0, -0.96, c);
+    G.loft([{ z: 0.02, w: 1.76, t: -0.48, b: -0.8, c: 0.04 }, { z: -1.56, w: 1.66, t: -0.62, b: -0.8, c: 0.06 }], RED, S.hood);   // solid nose under it all: no daylight through the wings
+    G.loft([{ z: 0, w: 1.1, t: -0.4, b: -0.5, c: 0.01 }, { z: -1.56, w: 0.95, t: -0.56, b: -0.66, c: 0.01 }], RED, S.hood);
     for (const s of [-1, 1]) {
-      G.rod(V3(s * 0.7, -0.38, -0.98), V3(s * 0.58, 0.4, -0.46), 0.09, DK, c);
-      box(0.08, 0.06, 1.5, DK, s * 0.86, -0.4, -0.25, c);                                   // door tops
+      G.loft([{ x: s * 0.66, z: 0, w: 0.42, t: -0.34, b: -0.5, c: 0.1 }, { x: s * 0.67, z: -1.2, w: 0.44, t: -0.36, b: -0.56, c: 0.12 }, { x: s * 0.63, z: -1.56, w: 0.34, t: -0.48, b: -0.66, c: 0.1 }], RED, S.hood);
+      const hl = RX.cyl(0.11, 0.03, 0xe8eef5, s * 0.66, -0.365, -1.3, S.hood, 12); hl.rotation.x = -0.25;   // round lamp seen from above
     }
-    box(1.3, 0.09, 0.12, DK, 0, 0.42, -0.46, c);                                           // roof header
-    box(1.55, 0.04, 1.3, 0x3a3c42, 0, 0.5, 0.18, c);                                       // headliner
-    box(0.26, 0.08, 0.03, 0x15161a, 0.04, 0.27, -0.5, c); box(0.23, 0.058, 0.005, 0x9fb7d0, 0.04, 0.27, -0.484, c); box(0.025, 0.1, 0.025, 0x15161a, 0.04, 0.35, -0.49, c);
+    // scuttle and dashboard (shallow, so the footwell below stays open)
+    box(1.9, 0.2, 0.62, DK, CX, -0.5, -0.68, c);
+    box(1.6, 0.04, 0.06, 0x111214, CX, -0.42, -0.975, c);                                 // wiper cowl
+    // low windscreen frame: two A-pillars and a thin top rail, nothing above it
+    for (const s of [-1, 1]) {
+      G.rod(V3(CX + s * 0.74, -0.4, -0.98), V3(CX + s * 0.68, 0.16, -0.72), 0.05, DK, c);
+      box(0.09, 0.05, 1.5, 0xd62828, CX + s * 0.86, -0.4, -0.25, c);                        // door tops, body colour
+      box(0.05, 0.62, 1.5, 0x3a1c1c, CX + s * 0.83, -0.73, -0.25, c);                     // door trim panels down to the floor
+      box(0.05, 0.1, 0.5, 0x2a1414, CX + s * 0.8, -0.52, -0.25, c);                       // armrest
+    }
+    box(1.4, 0.04, 0.05, DK, CX, 0.17, -0.72, c);                                          // top rail
+    box(0.2, 0.06, 0.025, 0x15161a, CX, 0.11, -0.7, c); box(0.18, 0.045, 0.005, 0x9fb7d0, CX, 0.11, -0.686, c);   // mirror
     // windscreen crack, on the glass plane, shown on a crash
-    S.crack = group(); c.add(S.crack); S.crack.position.set(0.22, 0.05, -0.68); S.crack.rotation.x = -0.56;
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + Math.random() * 0.3, L = 0.2 + Math.random() * 0.35; const b = box(L, 0.006, 0.003, new THREE.MeshBasicMaterial({ color: 0xe8f4ff }), Math.cos(a) * L / 2, Math.sin(a) * L / 2, 0, S.crack); b.rotation.z = a; }
+    S.crack = group(); c.add(S.crack); S.crack.position.set(CX - 0.1, -0.1, -0.82); S.crack.rotation.x = -0.45;
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + Math.random() * 0.3, L = 0.15 + Math.random() * 0.25; const b = box(L, 0.006, 0.003, new THREE.MeshBasicMaterial({ color: 0xe8f4ff }), Math.cos(a) * L / 2, Math.sin(a) * L / 2, 0, S.crack); b.rotation.z = a; }
     S.crack.visible = false;
-    // instrument binnacle with a live speedometer and a tachometer
-    box(0.6, 0.12, 0.18, 0x1a1b20, 0, -0.31, -0.66, c);
+    // instrument binnacle: three round dials, the big rev counter in the middle
+    box(0.52, 0.12, 0.18, 0x1a1b20, 0, -0.31, -0.66, c);
     S.needles = [];
-    for (const gx of [-0.12, 0.12]) {
+    for (const [gx, r, live] of [[-0.15, 0.055, 1], [0, 0.072, 1], [0.15, 0.055, 0]]) {
       const gg = group(gx, -0.315, -0.567, c); gg.rotation.x = -0.25;
-      RX.cyl(0.07, 0.01, 0x0c0d10, 0, 0, 0, gg, 16).rotation.x = Math.PI / 2;
-      for (let i = 0; i <= 10; i++) { const a = 2.2 - i * 0.44, tk = box(0.004, i % 2 ? 0.011 : 0.018, 0.002, RX.basic(gx < 0 ? 0xf1f1f1 : 0x4fd8e0), Math.sin(-a) * -0.056, Math.cos(a) * 0.056, 0.007, gg); tk.rotation.z = a; }
-      const nd = group(0, 0, 0.009, gg); box(0.005, 0.058, 0.002, RX.basic(0xff3a20), 0, 0.026, 0, nd); S.needles.push(nd);
+      RX.cyl(r, 0.01, 0x0c0d10, 0, 0, 0, gg, 16).rotation.x = Math.PI / 2;
+      for (let i = 0; i <= 10; i++) { const a = 2.2 - i * 0.44, tk = box(0.004, i % 2 ? 0.01 : 0.016, 0.002, RX.basic(gx ? 0xf1f1f1 : 0xf6e33a), Math.sin(-a) * -(r - 0.012), Math.cos(a) * (r - 0.012), 0.007, gg); tk.rotation.z = a; }
+      const nd = group(0, 0, 0.009, gg); box(0.005, r - 0.014, 0.002, RX.basic(0xff3a20), 0, (r - 0.014) / 2, 0, nd);
+      if (live) S.needles.push(nd); else nd.rotation.z = 0.4;
     }
     S.needle = S.needles[0];
     // steering wheel in front of you: rim, three spokes, hub, column
@@ -130,7 +159,7 @@ RX.games.push((() => {
   }
   function reset() {
     S.z = 0; S.v = V0; S.lv = V0; S.lBrake = 0; S.brake = 0; S.crash = false; S.blink = 0; S.shake = 0;
-    S.target = TARGET[0]; S.gap = START_GAP; S.mode = 'chase'; S.x = 0; S.steer = 0; placeLead();
+    S.target = TARGET(0); S.gap = START_GAP; S.mode = 'chase'; S.surge = 0; S.sw = 1.8; S.x = 0; S.steer = 0; placeLead();
     S.hood.rotation.x = 0; S.hood.scale.z = 1; S.crack.visible = false;
     setTL(false); setInd(false);
   }
@@ -167,14 +196,19 @@ RX.games.push((() => {
       if (S.lBrake) { S.lv = Math.max(0, S.lv - A_LEAD * dt); if (S.t - S.lBrake > LB_T) S.lBrake = 0; }
       else S.lv = Math.min(V0, S.lv + 3 * dt);
       if (S.brake) S.v = Math.max(0, S.v - A_YOU * dt);
-      else {
+      else if (S.lBrake) { /* his lights are on but your foot is still flat on the throttle */ }
+      else if (S.surge) {
+        // tailgating: lunge right up to his bumper, ease back, lunge again (rel. speed is zero at the closest point)
+        const ph = S.sw * (S.t - S.surge) - Math.PI / 2, tg = S.target + SURGE * (1 + Math.sin(ph));
+        S.v = S.lv - SURGE * S.sw * Math.cos(ph) + 2.5 * (S.gap - tg);
+      } else {
         // foot flat on the throttle until you're right on his bumper, then you sit there, nose to his tail
         // (closing speed kept to what lifting off can shed before the target gap: v^2 = 2 a d)
-        const e = S.gap - S.target, close = e > 0 ? Math.min(12, Math.sqrt(2 * 3 * e), 2 * e) : 2 * e;
-        S.v += Math.max(-4 * dt, Math.min(A_GAS * dt, S.lv + close - S.v));
+        const e = S.gap - S.target, close = e > 0 ? Math.min(18, Math.sqrt(2 * 5 * e), 2.5 * e) : 2.5 * e;
+        S.v += Math.max(-6 * dt, Math.min(A_GAS * dt, S.lv + close - S.v));
       }
       S.z -= S.v * dt; S.lz -= S.lv * dt;
-      if (S.z < -1680) { S.z += 1680; S.lz += 1680; }   // loop the road (the scenery repeats every 1680 m)
+      if (S.z < -840) { S.z += 840; S.lz += 840; }   // loop the road (the scenery repeats every 840 m)
       S.gap = (S.z - FRONT) - (S.lz + HALF);
       if (S.gap <= 0) {
         S.crash = true; S.impact = S.v - S.lv;
@@ -202,7 +236,7 @@ RX.games.push((() => {
     S.shake = Math.max(0, S.shake - dt);
     const sh = S.shake * 0.25, jx = (Math.random() - 0.5) * sh, jy = (Math.random() - 0.5) * sh;
     const bob = Math.sin(S.t * 17) * 0.008 * (S.v / V0) + (S.brake && S.v > 0 ? 0.02 : 0);
-    RX.setCam([S.x + jx, 1.2 + bob + jy, S.z], [S.x + jx * 2 + S.steer * 4, -3.2, S.z - 50], 58);
+    RX.setCam([S.x - 0.38 + jx, 1.2 + bob + jy, S.z], [S.x - 0.38 + jx * 2 + S.steer * 4, -3.2, S.z - 50], 58);
     if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[1].rotation.z = 2.2 - Math.min(4.2, (S.mode === 'chase' && !S.brake ? 1.5 : 0.6) + S.v / V0 * 1.9 + Math.random() * 0.03); }
     if (S.brake && S.v > 0) RX.camera.rotation.x -= 0.035;
     if (S.eng) S.eng.set(60 + S.v * 5 + (S.brake ? 0 : 60), S.brake ? 0.035 : 0.06);
@@ -211,27 +245,30 @@ RX.games.push((() => {
   }
   const dist = m => m < 1 ? `${Math.max(1, Math.round(m * 100))} CM` : `${m.toFixed(1)} M`;
   async function run() {
-    const res = [], N = TARGET.length;
+    const res = [];
     S.running = true; reset();
     S.eng = RX.engineLoop(80, 0.05, 'sawtooth');
     let lv = 0, stop = 0;   // lv: how close you sit; it only tightens after a clean stop
     RX.hint('FLAT OUT ON HIS BUMPER. BRAKE ON HIS BRAKE LIGHTS');
-    while (stop < N && !S.crash) {
+    while (!S.crash) {
       stop++;
-      S.target = TARGET[lv]; S.mode = 'chase'; S.brake = 0;
-      RX.trialLabel(`STOP ${stop}/${N}   GAP ${S.target.toFixed(1)} M`); RX.msg('');
+      S.target = TARGET(lv); S.mode = 'chase'; S.brake = 0;
+      RX.trialLabel(`STOP ${stop}   GAP ${dist(S.target)}`); RX.msg('');
+      if (stop === 2) RX.hint('');   // out of the way of the pedal cam once you've got the idea
       // floor it until you're sitting on his bumper
-      for (let w = 0, calm = 0; w < 200 && calm < 8; w++) { await RX.sleep(50); calm = Math.abs(S.gap - S.target) < 0.05 && Math.abs(S.v - S.lv) < 0.25 ? calm + 1 : 0; }
-      S.cueGap = S.gap;
-      const delay = RX.rnd(1200, 3200);
+      for (let w = 0, calm = 0; w < 200 && calm < 2; w++) { await RX.sleep(40); calm = Math.abs(S.gap - S.target) < 0.12 && Math.abs(S.v - S.lv) < 0.6 ? calm + 1 : 0; }
+      // then the surging starts; his brake lights come on at one of your closest moments (1 or 2 lunges in)
+      S.sw = RX.rnd(2.4, 3.2); S.surge = S.t;
+      const delay = (S.surge + (1 + ((Math.random() * 2) | 0)) * 2 * Math.PI / S.sw - S.t) * 1000;
       if (Math.random() < 0.5) setTimeout(() => { if (!S.lBrake) S.blink = 1.4; }, RX.rnd(300, delay - 600));
       const r = await RX.reaction({ delay, timeout: 1600, cue: () => { setTL(true); S.lBrake = S.t; } });
       if (r.early) {
         // braking at nothing: you drop back, and the same gap comes round again
-        S.brake = 1; RX.sfx.bad(); RX.msg('EARLY', 'NO BRAKE LIGHTS', '#ff4b4b');
+        S.surge = 0; S.brake = 1; RX.sfx.bad(); RX.msg('EARLY', 'NO BRAKE LIGHTS', '#ff4b4b');
         res.push({ foul: true, text: 'EARLY' });
         await RX.sleep(900); S.brake = 0; await RX.sleep(1300); continue;
       }
+      S.surge = 0;
       if (!r.miss && !S.crash) { S.brake = 1; RX.sfx.screech(); }
       // on the brakes until you've dropped well back from him, then floor it again
       let minGap = S.gap; const t0 = RX.now();
@@ -246,7 +283,7 @@ RX.games.push((() => {
         break;
       }
       RX.msg((r.rt / 1000).toFixed(3) + 's', `${dist(minGap)} FROM HIS BUMPER`);
-      res.push({ rt: r.rt, ok: true, min: minGap }); lv = Math.min(N - 1, lv + 1);
+      res.push({ rt: r.rt, ok: true, min: minGap }); lv++;
       S.brake = 0;
       await RX.sleep(1200);
     }
@@ -255,15 +292,15 @@ RX.games.push((() => {
     const ok = res.filter(x => x.ok), fouls = res.filter(x => x.foul).length;
     const avg = ok.length ? ok.reduce((a, b) => a + b.rt, 0) / ok.length : null;
     return {
-      big: `${ok.length}/${N}`, label: 'STOPS', avg,
-      points: Math.max(0, Math.round(ok.length * 85 + (avg ? RX.pts(avg, 200, 550) * 0.15 : 0) - fouls * 60)),
+      big: `${ok.length}`, label: 'STOPS BEFORE THE CRASH', avg,
+      points: Math.max(0, Math.min(1000, Math.round(ok.length * 75 + (avg ? RX.pts(avg, 200, 550) * 0.15 : 0) - fouls * 60))),
       lines: [res.map((x, i) => `#${i + 1} ${x.rt != null ? (x.rt / 1000).toFixed(3) + 's' : x.text}${x.crash ? ' CRASH' : ''}`).join('  '),
         `AVERAGE ${avg ? (avg / 1000).toFixed(3) + 's' : '---'}   CLOSEST ${ok.length ? dist(Math.min(...ok.map(x => x.min))) : '---'}`],
     };
   }
   return {
     id: 'brake', title: 'BRAKE!', color: '#ff2020', build, update, run,
-    how: 'Foot flat, right on his bumper at 120 km/h. Brake on his brake lights, drop back, close in again: closer every time.',
+    how: 'Foot flat, lunging at his bumper at 120 km/h. Brake on his brake lights, drop back, go again: closer every time, until you hit him.',
     keys: 'SPACE / TAP TO BRAKE  -  UNTIL YOU CRASH',
   };
 })());
