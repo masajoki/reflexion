@@ -99,9 +99,12 @@
       const u = PX.unit(), w = cardW('menu'), XS = 1.8, SM = 0.5;
       const need = PX.measure('refle') + PX.measure('X') * XS + PX.measure('GAMES') * SM + 6;
       const k = Math.max(1, Math.min(Math.round(4 * u), Math.floor(w / need)));
+      // letters end on dot row 8 of each text image (below are descender space and the shadow),
+      // so pull every piece down by those 3 dots at its own size: then the letters themselves share one baseline
       const P = (t, f, c, sh) => T(t, { size: k * f / u, color: c, shadow: sh });
-      $('mTitle').innerHTML = `<div class="logo">${P('refle', 1, C.white)}${P('X', XS, C.red)}`
-        + `<div class="logoR"><span class="games">${P('GAMES', SM, C.dark, false)}</span>${P('ion', 0.34, C.white)}</div></div>`;
+      const B = (t, f, c) => P(t, f, c).replace('<img ', `<img style="margin-bottom:-${3 * Math.max(1, Math.round(k * f))}px" `);
+      $('mTitle').innerHTML = `<div class="logo">${B('refle', 1, C.white)}${B('X', XS, C.red)}`
+        + `<div class="logoR"><span class="games">${P('GAMES', SM, C.dark, false)}</span>${B('ion', 0.34, C.white)}</div></div>`;
     }
     const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
     $('grid').innerHTML = RX.games.map((g, i) => {
