@@ -17,50 +17,49 @@ RX.games.push((() => {
   const TARGET = lv => Math.max(0.05, 2.5 * Math.pow(0.82, lv));
   const SURGE = 0.5;   // you lunge up to the target and drop back to target + 2 * SURGE, again and again
   const START_GAP = 20;
-  // the car ahead: a rear-engined coupe built to the published Porsche 911 (992) Carrera figures
-  // (length 4519, width 1852, height ~1300, wheelbase 2450, track 1590 / 1555 mm; tyres 245/35 R20, 305/30 R21)
-  // and heights measured off a rear three-quarter photo (scaled by the 716 mm rear tyre): deck lip ~0.91 m,
-  // tail-lamp line ~0.75 m, plate ~0.46 m, exhausts ~0.28 m, diffuser ~0.14 m.
-  // Tail lamps are two separate lamps (no light bar). Centre at the origin, nose to -z, tail (+z) toward you.
-  function coupe(color) {
-    const g = group(), M = RX.mat(color), GLASS = 0x1a2233, BLK = 0x16171a;
-    G.loft([   // body, nose to tail (front axle z -1.27, rear axle z +1.18)
-      { z: -2.26, w: 1.62, t: 0.55, b: 0.2, c: 0.14 },
-      { z: -2.0, w: 1.76, t: 0.66, b: 0.15, c: 0.14 },
-      { z: -1.27, w: 1.8, t: 0.76, b: 0.15, c: 0.12 },
-      { z: -0.55, w: 1.8, t: 0.84, b: 0.15, c: 0.1 },
-      { z: 0.4, w: 1.8, t: 0.9, b: 0.15, c: 0.1 },
-      { z: 1.18, w: 1.852, t: 0.92, b: 0.16, c: 0.14 },
-      { z: 1.9, w: 1.84, t: 0.92, b: 0.17, c: 0.16 },
-      { z: 2.26, w: 1.78, t: 0.9, b: 0.2, c: 0.16 },
+  // the car ahead: a boxy early-90s saloon after the Alfa Romeo 155 (1992-98). Published: length 4443, width 1700
+  // (pre-1995 body), height 1440, wheelbase 2540, track 1485 / 1427 mm. Heights measured off a rear three-quarter
+  // photo (scaled by the 1440 mm height): boot lip ~1.0 m, tail lamps 0.65-0.83 m, black plate band 0.4-0.7 m,
+  // black bumper strip 0.26-0.43 m. Wedge profile rising to a high, cut-off tail; lamps wrap from the corners onto the
+  // boot lid, a black band between them. Centre at the origin, nose to -z, tail (+z) toward you.
+  function sedan155(color) {
+    const g = group(), M = RX.mat(color), GLASS = 0x1a2233, BLK = 0x151619;
+    G.loft([   // lower body, nose to tail: a straight wedge, slab sides, small chamfers
+      { z: -2.22, w: 1.62, t: 0.66, b: 0.18, c: 0.05 },
+      { z: -2.0, w: 1.7, t: 0.74, b: 0.14, c: 0.04 },
+      { z: -0.62, w: 1.7, t: 0.92, b: 0.14, c: 0.04 },
+      { z: 1.0, w: 1.7, t: 0.97, b: 0.14, c: 0.04 },
+      { z: 2.0, w: 1.7, t: 1.02, b: 0.16, c: 0.04 },
+      { z: 2.2, w: 1.66, t: 1.02, b: 0.2, c: 0.04 },
     ], M, g);
-    G.loft([   // greenhouse: raked screen, roof peak 1.29 m, the long fastback down to the deck
-      { z: -0.55, w: 1.4, t: 0.86, b: 0.82, c: 0.02 },
-      { z: -0.05, w: 1.24, t: 1.24, b: 0.82, c: 0.22 },
-      { z: 0.25, w: 1.2, t: 1.29, b: 0.82, c: 0.24 },
-      { z: 0.75, w: 1.2, t: 1.24, b: 0.82, c: 0.24 },
-      { z: 1.6, w: 1.3, t: 0.98, b: 0.82, c: 0.16 },
-      { z: 2.05, w: 1.4, t: 0.92, b: 0.82, c: 0.08 },
+    G.loft([   // glasshouse: upright screen, long flat roof, steep rear window down to the high deck
+      { z: -0.62, w: 1.5, t: 0.93, b: 0.88, c: 0.02 },
+      { z: 0.0, w: 1.28, t: 1.42, b: 0.88, c: 0.06 },
+      { z: 1.0, w: 1.28, t: 1.44, b: 0.88, c: 0.06 },
+      { z: 1.55, w: 1.42, t: 1.0, b: 0.88, c: 0.03 },
     ], M, g);
-    const rw = box(1.0, 0.02, 0.84, GLASS, 0, 1.12, 1.2, g); rw.rotation.x = Math.atan2(1.24 - 0.98, 1.6 - 0.75);   // rear window on the slope
-    for (const s of [-1, 1]) {   // door glass, B-pillar, rear quarter glass
-      for (const [z, L, gl] of [[0.02, 1.0, GLASS], [0.6, 0.12, color], [0.95, 0.55, GLASS]]) { const sg = box(0.04, 0.24, L, gl, s * 0.63, 1.04, z, g); sg.rotation.z = s * 0.3; }
+    const rw = box(1.12, 0.02, 0.66, GLASS, 0, 1.22, 1.3, g); rw.rotation.x = Math.atan2(1.44 - 1.0, 1.55 - 1.0);   // rear window
+    for (const s of [-1, 1]) {   // side glass: door windows split by the B and C pillars
+      for (const [z, L, gl] of [[-0.3, 0.6, GLASS], [0.05, 0.08, BLK], [0.45, 0.72, GLASS], [0.9, 0.2, color]]) { const sg = box(0.03, 0.36, L, gl, s * 0.69, 1.15, z, g); sg.rotation.z = s * 0.18; }
     }
-    box(0.8, 0.02, 0.28, BLK, 0, 0.935, 1.78, g);                          // engine-lid grille
-    box(1.5, 0.04, 0.2, color, 0, 0.93, 2.16, g);                         // ducktail lip
-    box(1.5, 0.14, 0.08, BLK, 0, 0.21, 2.24, g);                          // diffuser
-    for (const s of [-1, 1]) RX.cyl(0.05, 0.1, 0x8a8d94, s * 0.38, 0.28, 2.26, g, 8).rotation.x = Math.PI / 2;   // exhausts
-    for (const s of [-1, 1]) box(0.16, 0.03, 0.02, 0x5a0a0a, s * 0.62, 0.34, 2.265, g);                          // reflectors
-    const plate = RX.sign('REFLEX', 0.52, 0.11, { bg: '#f1f1f1', fg: '#1d1d22', w: 96, h: 24 }, g); plate.position.set(0, 0.46, 2.27);
+    box(1.5, 0.04, 0.12, color, 0, 1.04, 2.12, g);                      // lip spoiler on the boot edge
+    box(1.72, 0.17, 0.08, BLK, 0, 0.345, 2.2, g);                       // black bumper strip, wrapping round
+    for (const s of [-1, 1]) box(0.06, 0.17, 0.6, BLK, s * 0.85, 0.345, 1.92, g);
+    for (const s of [-1, 1]) box(0.06, 0.08, 3.2, BLK, s * 0.855, 0.42, 0.1, g);   // side rubbing strip
+    box(0.7, 0.3, 0.02, BLK, 0, 0.55, 2.215, g);                        // black band between the lamps
+    const plate = RX.sign('REFLEX', 0.52, 0.11, { bg: '#f1f1f1', fg: '#1d1d22', w: 96, h: 24 }, g); plate.position.set(0, 0.52, 2.23);
+    for (const dx of [-0.05, 0.05]) RX.cyl(0.035, 0.12, 0x8a8d94, -0.6 + dx, 0.22, 2.22, g, 8).rotation.x = Math.PI / 2;   // twin pipes, left
     const tl = [], ind = [], glow = [];
     for (const s of [-1, 1]) {
-      tl.push(box(0.36, 0.07, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), s * 0.58, 0.75, 2.265, g));
-      ind.push(box(0.1, 0.07, 0.03, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), s * 0.82, 0.75, 2.26, g));
-      const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.28), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-      gw.position.set(s * 0.58, 0.75, 2.3); gw.visible = false; g.add(gw); glow.push(gw);
+      tl.push(box(0.44, 0.17, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), s * 0.58, 0.74, 2.215, g));   // wrap-round tail lamp
+      tl.push(box(0.03, 0.17, 0.22, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), s * 0.845, 0.74, 2.1, g));    // its side return
+      ind.push(box(0.1, 0.06, 0.03, new THREE.MeshBasicMaterial({ color: 0x5a3a10 }), s * 0.74, 0.79, 2.22, g));
+      box(0.01, 0.17, 0.035, 0x111214, s * 0.4, 0.74, 2.22, g);          // boot shut line through the lamp
+      const gw = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.36), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      gw.position.set(s * 0.58, 0.74, 2.25); gw.visible = false; g.add(gw); glow.push(gw);
     }
-    tl.push(box(0.4, 0.03, 0.03, new THREE.MeshBasicMaterial({ color: 0x3a0a0a }), 0, 0.955, 1.93, g));   // third brake light at the grille
-    for (const [x, z, r, w] of [[-0.795, -1.27, 0.34, 0.245], [0.795, -1.27, 0.34, 0.245], [-0.775, 1.18, 0.358, 0.305], [0.775, 1.18, 0.358, 0.305]]) { const wh = cyl(r, w, 0x1b1b1f, x, r, z, g, 14); wh.rotation.z = Math.PI / 2; }
+    // wheels (~0.6 m tyres), track 1485 / 1427, axles at +-1.27
+    for (const [x, z] of [[-0.74, -1.27], [0.74, -1.27], [-0.71, 1.27], [0.71, 1.27]]) { const wh = cyl(0.3, 0.2, 0x1b1b1f, x, 0.3, z, g, 14); wh.rotation.z = Math.PI / 2; }
     return { g, tl, ind, glow };
   }
   function build() {
@@ -78,7 +77,7 @@ RX.games.push((() => {
       if (k % 7 === 0) G.tree(13 + (k * 5) % 20, z + 2, 1.2);
       if (k % 70 === 10) { box(0.2, 5, 0.2, 0x8a8f99, 6.5, 2.5, z); RX.sign(['DON\'T', 'TAILGATE'], 3, 1.4, { bg: '#2a7a3a', fg: '#fff', w: 192, h: 96 }).position.set(6.5, 4.4, z + 0.12); }
     }
-    S.lead = coupe(0x2f6fd0);
+    S.lead = sedan155(0xb01e23);   // Alfa red
     // our car: a left-hand-drive open two-seater built to the Mazda MX-5 (ND) package, in camera space (eye at the
     // origin, the car points to -z). Published: length 3915, width 1735, height 1235 (hood up), wheelbase 2310,
     // track 1495 mm, front headroom 950 mm, shoulder room 1325 mm. Measured off a side photo (scaled by the 616 mm
@@ -136,24 +135,24 @@ RX.games.push((() => {
     box(0.2, 0.3, 0.5, DK, CX, -0.7, -0.35, c);                          // armrest part, between the seats
     box(0.2, 0.12, 0.8, DK, CX, -0.78, -0.98, c);                        // transmission tunnel ahead of it, down by the feet
     RX.cyl(0.012, 0.14, 0x111214, CX, -0.51, -0.2, c, 6); RX.cyl(0.03, 0.04, 0x15161a, CX, -0.43, -0.2, c, 8);
-    // steering wheel, 0.34 m across, 0.6 m ahead of the eye and 0.32 m below it
+    // steering wheel, 0.31 m across, 0.6 m ahead of the eye and 0.27 m below it (clear of the knees)
     S.arms = [];
-    const sw = group(0, -0.32, -0.6, c); sw.rotation.x = -0.4;
-    sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.017, 6, 18), RX.mat(0x141417)));
-    for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = box(0.15, 0.026, 0.013, 0x9a9da4, Math.cos(a) * 0.08, Math.sin(a) * 0.08, 0, sw); sp.rotation.z = a; }
+    const sw = group(0, -0.27, -0.6, c); sw.rotation.x = -0.4;
+    sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.016, 6, 18), RX.mat(0x141417)));
+    for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = box(0.14, 0.024, 0.012, 0x9a9da4, Math.cos(a) * 0.075, Math.sin(a) * 0.075, 0, sw); sp.rotation.z = a; }
     RX.cyl(0.055, 0.04, 0x2a2c31, 0, 0, 0.01, sw, 10).rotation.x = Math.PI / 2;
     RX.cyl(0.035, 0.25, 0x1a1b20, 0, 0, -0.13, sw, 8).rotation.x = Math.PI / 2;
     S.wheel = sw;
-    // your hands at ten to two, forearms back down to the elbows
+    // your hands at a quarter to three, forearms back down to the elbows
     const SKIN = 0xd9a77e, SLEEVE = 0x2b3a55;
     for (const s of [-1, 1]) {
-      const an = s * 0.85, hp = V3(Math.sin(an) * 0.17, Math.cos(an) * 0.17, 0.0);
+      const an = s * 1.45, hp = V3(Math.sin(an) * 0.155, Math.cos(an) * 0.155, 0.0);
       const h = box(0.06, 0.09, 0.07, SKIN, hp.x, hp.y, hp.z + 0.02, sw); h.rotation.z = -an;
-      S.arms.push({ m: box(0.09, 1, 0.09, SLEEVE, 0, 0, 0, c), wrist: V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07), elbow: V3(s * 0.26, -0.62, -0.2) });
+      S.arms.push({ m: box(0.09, 1, 0.09, SLEEVE, 0, 0, 0, c), wrist: V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07), elbow: V3(s * 0.27, -0.55, -0.22) });
     }
     // footwell: floor 0.16 m up (FL), hip point 0.29 m ahead of the eye, pedals ~0.9 m ahead of the hip
     const fw = group(0, 0, 0, c), FL = -0.84, WALL = 0x34312d;
-    box(0.56, 0.03, 1.2, 0x403b35, -0.05, FL, -0.75, fw);                                   // carpet
+    box(0.56, 0.03, 1.2, 0x56514a, -0.05, FL, -0.75, fw);                                   // carpet
     const tb = box(0.56, 0.3, 0.03, WALL, -0.05, FL + 0.12, -1.25, fw); tb.rotation.x = -0.7;   // toe board
     box(1.32, 0.67, 0.03, WALL, CX, -0.505, -1.37, fw);                                    // firewall, across the car, floor to cowl
     box(1.32, 0.03, 0.62, WALL, CX, -0.46, -1.06, fw);                                     // underside of the dash, across the car
@@ -163,15 +162,10 @@ RX.games.push((() => {
     S.gasP = pedal(0.13, 0.07, 0.16, 0xc4c8d0);        // throttle: long and narrow
     S.brkP = pedal(-0.04, 0.13, 0.08, 0xdfe2e8);       // brake: wide pad
     S.leg = {};
-    // jeans unlit (one colour from every angle, so the main view and the pedal cam match); white trainers
+    // jeans unlit (one colour from every angle, so the main view and the pedal cam match); dark shoes
     const JEANS = RX.basic(0x2f4a78);
-    const mkShoe = () => { const sg = group(0, 0, 0, fw);
-      box(0.1, 0.025, 0.28, 0x2a2a2e, 0, -0.03, 0, sg);                   // sole
-      box(0.094, 0.075, 0.15, 0xf1f1f1, 0, 0.02, 0.055, sg);              // heel and laces part, ankle opening at the back
-      box(0.088, 0.045, 0.12, 0xf1f1f1, 0, -0.0, -0.075, sg);             // toe box, lower
-      box(0.02, 0.06, 0.1, 0xd8d8d8, 0, 0.035, 0.02, sg);                 // tongue
-      return sg; };
-    const mkLeg = () => ({ th: box(0.15, 1, 0.15, JEANS, 0, 0, 0, fw), sh: box(0.11, 1, 0.11, JEANS, 0, 0, 0, fw), shoe: mkShoe() });
+    const mkShoe = () => box(0.1, 0.07, 0.26, 0x141416, 0, 0, 0, fw);   // plain block, like the hands
+    const mkLeg = () => ({ th: box(0.14, 1, 0.13, JEANS, 0, 0, 0, fw), sh: box(0.11, 1, 0.11, JEANS, 0, 0, 0, fw), shoe: mkShoe() });
     S.leg.L = mkLeg(); S.leg.R = mkLeg();
     S.pcam = new THREE.PerspectiveCamera(70, 1.2, 0.02, 4); c.add(S.pcam);
     S.pcam.position.set(0.36, -0.55, -0.85); S.pcam.rotation.set(-0.39, 0.83, 0, 'YXZ');   // over the tunnel, looking forward and down at your feet
@@ -194,7 +188,7 @@ RX.games.push((() => {
     S.hood.rotation.x = 0; S.hood.scale.z = 1; S.crack.visible = false;
     setTL(false); setInd(false);
   }
-  const FRONT = 2.73, HALF = 2.3;   // our nose ahead of the eye; his centre to the back of his lamps (and their glow)
+  const FRONT = 2.73, HALF = 2.25;  // our nose ahead of the eye; his centre to the back of his lamps (and their glow)
   function placeLead() { S.lz = S.z - FRONT - HALF - S.gap; }
   function setTL(on) { S.lead.tl.forEach(m => m.material.color.setHex(on ? 0xff3a20 : 0x3a0a0a)); S.lead.glow.forEach(m => { m.visible = on; }); }
   function setInd(on) { S.lead.ind.forEach(m => m.material.color.setHex(on ? 0xffb020 : 0x5a3a10)); }
@@ -211,17 +205,20 @@ RX.games.push((() => {
     const gasPt = pad(S.gasP), brkPt = pad(S.brkP);
     const ballR = gasPt.clone().lerp(brkPt, S.foot).add(V(0, S.foot * 0.03 * Math.sin(S.foot * Math.PI), 0));
     const leg = (L, hip, ball) => {
-      const heel = V(ball.x, FL + 0.04, ball.z + 0.19);
-      // knee from the bone lengths (thigh 0.44, shin 0.44), bending upward
-      const d = heel.clone().sub(hip), dl = Math.min(d.length(), 0.87), up = Math.sqrt(Math.max(0, 0.44 * 0.44 - dl * dl / 4));
-      const n = V(0, d.z, -d.y).normalize(); if (n.y < 0) n.negate();
-      const knee = hip.clone().add(d.clone().multiplyScalar(0.5)).add(n.multiplyScalar(up));
-      setRod(L.th, hip, knee); setRod(L.sh, knee, heel);
-      L.shoe.position.copy(heel).lerp(ball, 0.55);
+      const heel = V(ball.x, FL + 0.01, ball.z + 0.19);
+      // the shoe: sole on the heel-to-ball line, toe a little past the ball; the ankle sits on top of it near the heel
+      const fwd = ball.clone().sub(heel).normalize(), upv = V(0, -fwd.z, fwd.y); if (upv.y < 0) upv.negate();
+      L.shoe.position.copy(heel).lerp(ball.clone().add(fwd.clone().multiplyScalar(0.05)), 0.5).add(upv.clone().multiplyScalar(0.035));
       L.shoe.rotation.set(Math.atan2(ball.y - heel.y, heel.z - ball.z), 0, 0);
+      const ankle = heel.clone().add(fwd.clone().multiplyScalar(0.06)).add(upv.clone().multiplyScalar(0.07));
+      // knee from the bone lengths (thigh 0.44, shin 0.4 to the ankle), bending upward
+      const d = ankle.clone().sub(hip), dl = Math.min(d.length(), 0.83), a = (0.44 * 0.44 - 0.4 * 0.4 + dl * dl) / (2 * dl), up = Math.sqrt(Math.max(0, 0.44 * 0.44 - a * a));
+      const n = V(0, d.z, -d.y).normalize(); if (n.y < 0) n.negate();
+      const knee = hip.clone().add(d.clone().normalize().multiplyScalar(a)).add(n.multiplyScalar(up));
+      setRod(L.th, hip, knee); setRod(L.sh, knee, ankle);
     };
-    leg(S.leg.R, V(0.1, -0.64, -0.29), ballR);
-    leg(S.leg.L, V(-0.12, -0.64, -0.29), V(-0.25, FL + 0.1, -1.15));
+    leg(S.leg.R, V(0.1, -0.72, -0.29), ballR);   // (hip a little low in the seat so the knees stay under the wheel rim)
+    leg(S.leg.L, V(-0.12, -0.72, -0.29), V(-0.25, FL + 0.1, -1.15));
   }
   function update(dt) {
     S.t += dt;
