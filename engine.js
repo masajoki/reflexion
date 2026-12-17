@@ -86,6 +86,7 @@ const RX = (() => {
 
   function newScene(o = {}) {
     scene = new THREE.Scene();
+    try { RX.afterRender = null; } catch (e) { }
     while (camera.children.length) camera.remove(camera.children[0]);
     camera.rotation.set(0, 0, 0); camera.up.set(0, 1, 0);
     scene.add(camera);
@@ -354,6 +355,7 @@ const RX = (() => {
     for (const c of cues) c.fn();
     if (update) update(dt, t / 1000);
     renderer.render(scene, camera);
+    if (RX.afterRender) RX.afterRender(renderer);   // a game can draw a second view (an inset) on top
     if (cues.length) { const tt = now(); for (const c of cues) c.res(c.audioCue ? tt + outLatency() : tt); if (RX.onCueShown) RX.onCueShown(); }
     requestAnimationFrame(frame);
   }

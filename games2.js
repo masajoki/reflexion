@@ -8,9 +8,12 @@ RX.games.push((() => {
   const { box, cyl, group } = RX;
   let S = {};
   const V0 = 120 / 3.6;            // 120 km/h
-  const A_LEAD = 8.5, A_YOU = 9.5;    // braking, m/s^2
-  const START_GAP = 40;
-  const MIN_GAP = [10, 8.5, 7, 6];  // the tailgate gets tighter every stop
+  const A_LEAD = 8.5, A_YOU = 12;     // braking, m/s^2: your brakes bite harder than his
+  const A_GAS = 4.5, LB_T = 1.1;      // flat-out acceleration; how long he stays on the brakes
+  // how close you sit on his bumper, stop after stop. Measured in play, the gap you lose is about 5.5 rt^2 m,
+  // so each step needs a quicker foot: 1.7 m lets you react in ~0.55 s, 0.78 m ~0.37 s, 0.5 m ~0.30 s, 0.25 m ~0.21 s
+  const TARGET = [1.7, 1.3, 1.0, 0.78, 0.62, 0.5, 0.41, 0.34, 0.29, 0.25];
+  const START_GAP = 20;
   function sedan(color) {
     const g = group();
     box(1.8, 0.6, 4.3, color, 0, 0.6, 0, g);
@@ -56,7 +59,7 @@ RX.games.push((() => {
       { z: -1.55, w: 1.7, t: -0.5, b: -0.57, c: 0.004 },
     ], RX.mat(0xd62828), S.hood);
         // cowl and dashboard fill everything between the glass and the hood: no gaps
-    box(2.0, 0.6, 0.62, DK, 0, -0.66, -0.68, c);
+    box(2.0, 0.22, 0.62, DK, 0, -0.47, -0.68, c);                                          // (shallow, so the footwell below stays open)
     box(1.9, 0.05, 0.06, 0x111214, 0, -0.39, -0.975, c);                                 // wiper cowl
     // windscreen frame: A-pillars run from the scuttle up into the roof header
     for (const s of [-1, 1]) {
@@ -81,17 +84,53 @@ RX.games.push((() => {
     }
     S.needle = S.needles[0];
     // steering wheel in front of you: rim, three spokes, hub, column
-    const sw = group(0, -0.44, -0.44, c); sw.rotation.x = -0.45;
+    const sw = group(0, -0.42, -0.4, c); sw.rotation.x = -0.45;
     sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 6, 18), RX.mat(0x141417)));
     for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = box(0.16, 0.03, 0.015, 0x2a2c31, Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0, sw); sp.rotation.z = a; }
     RX.cyl(0.055, 0.04, 0x2a2c31, 0, 0, 0.01, sw, 10).rotation.x = Math.PI / 2;
     RX.cyl(0.035, 0.25, 0x1a1b20, 0, 0, -0.13, sw, 8).rotation.x = Math.PI / 2;
     S.wheel = sw;
+    // your hands on the wheel at ten to two, forearms running down out of view
+    const SKIN = 0xd9a77e, SLEEVE = 0x2b3a55;
+    for (const s of [-1, 1]) {
+      const an = s * 0.85, hp = V3(Math.sin(an) * 0.18, Math.cos(an) * 0.18, 0.0);
+      const h = box(0.065, 0.1, 0.075, SKIN, hp.x, hp.y, hp.z + 0.02, sw); h.rotation.z = -an;
+      const wl = sw.localToWorld(V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07));
+      sw.updateWorldMatrix(true, false);
+      G.rod(c.worldToLocal(sw.localToWorld(V3(hp.x * 1.05, hp.y - 0.03, hp.z + 0.07))), V3(s * 0.32, -0.95, 0.05), 0.09, SLEEVE, c);
+    }
+    // footwell under the dash (the car's floor is about 1 m below your eyes): pedals, legs and shoes,
+    // seen through a TV-style pedal cam in the corner
+    const fw = group(0, 0, 0, c), FL = -0.98, WALL = 0x303238;
+    box(0.95, 0.03, 1.1, 0x2c2d33, 0, FL, -0.45, fw);                                    // floor mat
+    const tb = box(0.95, 0.45, 0.03, WALL, 0, FL + 0.17, -0.98, fw); tb.rotation.x = -0.6;   // toe board
+    box(0.03, 0.6, 1.1, WALL, -0.47, FL + 0.3, -0.45, fw); box(0.03, 0.6, 1.1, WALL, 0.47, FL + 0.3, -0.45, fw);   // door side, tunnel
+    box(0.95, 0.03, 0.7, WALL, 0, FL + 0.6, -0.7, fw);                                   // underside of the dash
+    box(0.09, 0.03, 0.22, 0x3a3c42, -0.3, FL + 0.05, -0.8, fw);                          // dead pedal
+    const pedal = (x, w, h, col) => { const pv = group(x, FL + 0.36, -0.84, fw); RX.cyl(0.012, 0.24, 0x55585f, 0, -0.12, 0, pv, 6); box(w, h, 0.025, col, 0, -0.25, 0.015, pv); return pv; };
+    S.gasP = pedal(0.17, 0.07, 0.16, 0xc4c8d0);        // throttle: long and narrow
+    S.brkP = pedal(0.0, 0.13, 0.08, 0xdfe2e8);         // brake: wide pad
+    S.leg = {};
+    const mkLeg = () => ({ th: box(0.14, 1, 0.14, 0x3f63a8, 0, 0, 0, fw), sh: box(0.11, 1, 0.11, 0x3f63a8, 0, 0, 0, fw), shoe: box(0.1, 0.07, 0.26, 0xf1f1f1, 0, 0, 0, fw) });
+    S.leg.L = mkLeg(); S.leg.R = mkLeg();
+    S.pcam = new THREE.PerspectiveCamera(70, 1.2, 0.02, 4); c.add(S.pcam);
+    S.pcam.position.set(0.44, -0.56, -0.28); S.pcam.rotation.set(-0.5, 0.62, 0, 'YXZ');   // high on the tunnel, looking forward and down at your feet
+    S.foot = 0;     // 0 = on the throttle, 1 = on the brake
+    RX.afterRender = r => {
+      if (!S.pcam || RX.camera.children.indexOf(S.pcam) < 0) return;
+      const v = r.getSize(new THREE.Vector2()), w = Math.round(Math.min(v.x * 0.3, 230)), h = Math.round(w / 1.2), x = v.x - w - 10, yb = 10;
+      r.autoClear = false; r.setScissorTest(true);
+      r.setScissor(x - 3, yb - 3, w + 6, h + 6); r.setViewport(x - 3, yb - 3, w + 6, h + 6); r.setClearColor(0xf6e33a, 1); r.clear(true, true);
+      r.setScissor(x, yb, w, h); r.setViewport(x, yb, w, h); r.setClearColor(0x0c0d10, 1); r.clear(true, true);
+      S.pcam.aspect = w / h; S.pcam.updateProjectionMatrix();
+      r.render(RX.scene, S.pcam);
+      r.setScissorTest(false); r.setViewport(0, 0, v.x, v.y); r.autoClear = true;
+    };
     S.t = 0; S.running = false; reset(0);
   }
-  function reset(k) {
-    S.z = 0; S.v = V0; S.lv = V0; S.lBrake = false; S.brake = false; S.crash = false; S.blink = 0; S.shake = 0;
-    S.follow = true; S.ft = 0; S.gapMin = MIN_GAP[k] || 6; S.gap = START_GAP; placeLead();
+  function reset() {
+    S.z = 0; S.v = V0; S.lv = V0; S.lBrake = 0; S.brake = 0; S.crash = false; S.blink = 0; S.shake = 0;
+    S.target = TARGET[0]; S.gap = START_GAP; S.mode = 'chase'; placeLead();
     S.hood.rotation.x = 0; S.hood.scale.z = 1; S.crack.visible = false;
     setTL(false); setInd(false);
   }
@@ -99,82 +138,121 @@ RX.games.push((() => {
   function placeLead() { S.lz = S.z - FRONT - HALF - S.gap; }
   function setTL(on) { S.lead.tl.forEach(m => m.material.color.setHex(on ? 0xff3a20 : 0x3a0a0a)); S.lead.glow.forEach(m => { m.visible = on; }); }
   function setInd(on) { S.lead.ind.forEach(m => m.material.color.setHex(on ? 0xffb020 : 0x5a3a10)); }
+  const Y1 = new THREE.Vector3(0, 1, 0), T1 = new THREE.Vector3();
+  function setRod(m, a, b) { T1.subVectors(b, a); m.position.addVectors(a, b).multiplyScalar(0.5); m.scale.y = T1.length(); m.quaternion.setFromUnitVectors(Y1, T1.normalize()); }
+  function legs(dt) {
+    // right foot swings from the throttle to the brake in about 0.1 s; pedals travel with it
+    const want = S.brake ? 1 : 0; S.foot += Math.sign(want - S.foot) * Math.min(Math.abs(want - S.foot), dt * 10);
+    const gasDown = S.mode === 'chase' && !S.crash ? 1 : 0, brkDown = S.brake ? 1 : 0;
+    S.gasP.rotation.x = -0.35 * gasDown * (1 - S.foot); S.brkP.rotation.x = -0.45 * brkDown * S.foot;
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), FL = -0.98;
+    const pad = p => p.localToWorld(V(0, -0.25, 0.05)).applyMatrix4(RX.camera.matrixWorldInverse.clone());
+    RX.camera.updateMatrixWorld();
+    const gasPt = pad(S.gasP), brkPt = pad(S.brkP);
+    const ballR = gasPt.clone().lerp(brkPt, S.foot).add(V(0, S.foot * 0.03 * Math.sin(S.foot * Math.PI), 0));
+    const leg = (L, hip, ball) => {
+      const heel = V(ball.x, FL + 0.04, ball.z + 0.19);
+      const knee = V((hip.x + heel.x) / 2, -0.6, -0.42);
+      setRod(L.th, hip, knee); setRod(L.sh, knee, heel);
+      L.shoe.position.copy(heel).lerp(ball, 0.55);
+      L.shoe.rotation.set(Math.atan2(ball.y - heel.y, heel.z - ball.z), 0, 0);
+    };
+    leg(S.leg.R, V(0.14, -0.74, 0.15), ballR);
+    leg(S.leg.L, V(-0.16, -0.74, 0.15), V(-0.3, FL + 0.1, -0.82));
+  }
   function update(dt) {
     S.t += dt;
-    if (S.follow) {
-      // creeping up on the car ahead, with a little wobble
-      S.ft += dt;
-      S.gap = S.gapMin + (START_GAP - S.gapMin) * Math.exp(-S.ft / 1.6) + Math.sin(S.ft * 1.7) * 0.35;
-      S.z -= S.v * dt; placeLead();
-    } else {
-      if (S.crash) { S.v = Math.max(0, S.v - 11 * dt); S.lv = S.v; }   // locked together after the impact, skidding to a stop
+    if (!S.crash) {
+      // him: cruising at 120, or on the brakes for LB_T seconds, then back up to speed
+      if (S.lBrake) { S.lv = Math.max(0, S.lv - A_LEAD * dt); if (S.t - S.lBrake > LB_T) S.lBrake = 0; }
+      else S.lv = Math.min(V0, S.lv + 3 * dt);
+      if (S.brake) S.v = Math.max(0, S.v - A_YOU * dt);
       else {
-        if (S.lBrake) S.lv = Math.max(0, S.lv - A_LEAD * dt);
-        if (S.brake) S.v = Math.max(0, S.v - A_YOU * dt);
+        // foot flat on the throttle until you're right on his bumper, then you sit there, nose to his tail
+        // (closing speed kept to what lifting off can shed before the target gap: v^2 = 2 a d)
+        const e = S.gap - S.target, close = e > 0 ? Math.min(12, Math.sqrt(2 * 3 * e), 2 * e) : 2 * e;
+        S.v += Math.max(-4 * dt, Math.min(A_GAS * dt, S.lv + close - S.v));
       }
-      S.lz -= S.lv * dt; S.z -= S.v * dt;
-      S.gap = S.crash ? 0 : (S.z - FRONT) - (S.lz + HALF);
-      if (!S.crash && S.gap <= 0) {
+      S.z -= S.v * dt; S.lz -= S.lv * dt;
+      S.gap = (S.z - FRONT) - (S.lz + HALF);
+      if (S.gap <= 0) {
         S.crash = true; S.impact = S.v - S.lv;
-        S.v = S.lv = (S.v + S.lv) / 2 * 0.85; S.brake = true; S.lBrake = true;
+        S.v = S.lv = (S.v + S.lv) / 2 * 0.85; S.brake = 1; S.lBrake = 0;
         S.shake = 0.7; S.crack.visible = true; S.hood.rotation.x = 0.2; S.hood.scale.z = 0.8;
         RX.sfx.thud(); RX.sfx.crash && RX.sfx.crash(); RX.flash(0.9, 500); setTL(true);
       }
-      if (S.crash) S.lz = S.z - 2.2 - HALF;                          // its bumper stays against our folded hood
+    } else {
+      S.v = Math.max(0, S.v - 11 * dt); S.lv = S.v;   // locked together after the impact, skidding to a stop
+      S.z -= S.v * dt; S.lz = S.z - 2.2 - HALF; S.gap = 0;
     }
     if (S.blink > 0) { S.blink -= dt; setInd(S.blink > 0 && Math.floor(S.t * 3) % 2 === 0); }
     S.lead.g.position.set(0, 0, S.lz);
     S.shake = Math.max(0, S.shake - dt);
     const sh = S.shake * 0.25, jx = (Math.random() - 0.5) * sh, jy = (Math.random() - 0.5) * sh;
     const bob = Math.sin(S.t * 17) * 0.008 * (S.v / V0) + (S.brake && S.v > 0 ? 0.02 : 0);
-    RX.setCam([jx, 1.2 + bob + jy, S.z], [jx * 2, 1.1, S.z - 50], 55);
-    if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[1].rotation.z = 2.2 - Math.min(4.2, 0.9 + S.v / V0 * 1.9 + Math.random() * 0.02); }
-    if (S.brake && S.v > 0) RX.camera.rotation.x -= 0.03;
-    if (S.eng) S.eng.set(60 + S.v * 5, 0.05);
+    RX.setCam([jx, 1.2 + bob + jy, S.z], [jx * 2, -3.2, S.z - 50], 58);
+    if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[1].rotation.z = 2.2 - Math.min(4.2, (S.mode === 'chase' && !S.brake ? 1.5 : 0.6) + S.v / V0 * 1.9 + Math.random() * 0.03); }
+    if (S.brake && S.v > 0) RX.camera.rotation.x -= 0.035;
+    if (S.eng) S.eng.set(60 + S.v * 5 + (S.brake ? 0 : 60), S.brake ? 0.035 : 0.06);
+    legs(dt);
     if (S.running) RX.hud(`${Math.round(S.v * 3.6)} km/h   GAP ${Math.max(0, S.gap).toFixed(1)} m`);
   }
+  const dist = m => m < 1 ? `${Math.max(1, Math.round(m * 100))} CM` : `${m.toFixed(1)} M`;
   async function run() {
-    const res = [];
-    let crashes = 0;
-    S.running = true;
+    const res = [], N = TARGET.length;
+    S.running = true; reset();
     S.eng = RX.engineLoop(80, 0.05, 'sawtooth');
-    let lv = 0;   // difficulty level: only goes up after a clean stop
-    for (let k = 0; k < 4; k++) {
-      reset(lv);
-      RX.trialLabel(`STOP ${k + 1}/4`); RX.msg(''); RX.hint('BRAKE ON THE BRAKE LIGHTS');
-      const delay = RX.rnd(4200, 7500);
-      if (Math.random() < 0.6) setTimeout(() => { S.blink = 1.6; }, RX.rnd(1500, delay - 1800));
-      const r = await RX.reaction({ delay, timeout: 2500, cue: () => { S.follow = false; setTL(true); S.lBrake = true; } });
+    let lv = 0, stop = 0;   // lv: how close you sit; it only tightens after a clean stop
+    RX.hint('FLAT OUT ON HIS BUMPER. BRAKE ON HIS BRAKE LIGHTS');
+    while (stop < N && !S.crash) {
+      stop++;
+      S.target = TARGET[lv]; S.mode = 'chase'; S.brake = 0;
+      RX.trialLabel(`STOP ${stop}/${N}   GAP ${S.target.toFixed(1)} M`); RX.msg('');
+      // floor it until you're sitting on his bumper
+      for (let w = 0, calm = 0; w < 200 && calm < 8; w++) { await RX.sleep(50); calm = Math.abs(S.gap - S.target) < 0.05 && Math.abs(S.v - S.lv) < 0.25 ? calm + 1 : 0; }
+      S.cueGap = S.gap;
+      const delay = RX.rnd(1200, 3200);
+      if (Math.random() < 0.5) setTimeout(() => { if (!S.lBrake) S.blink = 1.4; }, RX.rnd(300, delay - 600));
+      const r = await RX.reaction({ delay, timeout: 1600, cue: () => { setTL(true); S.lBrake = S.t; } });
       if (r.early) {
-        // braking with no reason: the gap opens and the round is a foul
-        S.follow = false; S.brake = true; RX.sfx.bad(); RX.msg('EARLY', '', '#ff4b4b');
+        // braking at nothing: you drop back, and the same gap comes round again
+        S.brake = 1; RX.sfx.bad(); RX.msg('EARLY', 'NO BRAKE LIGHTS', '#ff4b4b');
         res.push({ foul: true, text: 'EARLY' });
-        await RX.sleep(2200); continue;
+        await RX.sleep(900); S.brake = 0; await RX.sleep(1300); continue;
       }
-      if (!r.miss) { S.brake = true; RX.sfx.screech(); RX.msg((r.rt / 1000).toFixed(3) + 's'); }
-      // let both cars come to a stop (or hit)
-      for (let w = 0; w < 60 && !S.crash && (S.v > 0 || S.lv > 0); w++) await RX.sleep(100);
+      if (!r.miss && !S.crash) { S.brake = 1; RX.sfx.screech(); }
+      // on the brakes until you've dropped well back from him, then floor it again
+      let minGap = S.gap; const t0 = RX.now();
+      // (off the brake once you're clearly slower than him: the gap opens up, then it's flat out again)
+      while (!S.crash && (RX.now() - t0 < 300 || S.v > S.lv - 4) && RX.now() - t0 < 2600 && S.v > 0) { await RX.sleep(15); minGap = Math.min(minGap, S.gap); }
+      if (!S.crash) S.brake = 0;
+      for (let i = 0; i < 25 && !S.crash; i++) { await RX.sleep(20); minGap = Math.min(minGap, S.gap); }
+      setTL(false);
       if (S.crash) {
-        crashes++;
         RX.msg('CRASH!', r.miss ? 'NO BRAKE' : (r.rt / 1000).toFixed(3) + 's', '#ff4b4b');
         res.push(r.miss ? { text: 'CRASH' } : { rt: r.rt, crash: true });
-      } else {
-        RX.msg((r.rt / 1000).toFixed(3) + 's', `STOPPED ${S.gap.toFixed(1)} M SHORT`);
-        res.push({ rt: r.rt }); lv++;
+        break;
       }
-      await RX.sleep(2400);
+      RX.msg((r.rt / 1000).toFixed(3) + 's', `${dist(minGap)} FROM HIS BUMPER`);
+      res.push({ rt: r.rt, ok: true, min: minGap }); lv = Math.min(N - 1, lv + 1);
+      S.brake = 0;
+      await RX.sleep(1200);
     }
+    await RX.sleep(S.crash ? 2600 : 800);
     RX.stopLoops(); S.eng = null; S.running = false; RX.hud('');
-    const s = G.rtSummary(res, 200, 550, 'AVERAGE', 'EARLY');
-    s.lines[0] = res.map((x, i) => `#${i + 1} ${x.rt != null ? (x.rt / 1000).toFixed(3) + 's' : x.text}${x.crash ? ' CRASH' : ''}`).join('  ');
-    s.lines.push(`CRASHES ${crashes}`);
-    s.points = Math.max(0, s.points - crashes * 200);
-    return s;
+    const ok = res.filter(x => x.ok), fouls = res.filter(x => x.foul).length;
+    const avg = ok.length ? ok.reduce((a, b) => a + b.rt, 0) / ok.length : null;
+    return {
+      big: `${ok.length}/${N}`, label: 'STOPS', avg,
+      points: Math.max(0, Math.round(ok.length * 85 + (avg ? RX.pts(avg, 200, 550) * 0.15 : 0) - fouls * 60)),
+      lines: [res.map((x, i) => `#${i + 1} ${x.rt != null ? (x.rt / 1000).toFixed(3) + 's' : x.text}${x.crash ? ' CRASH' : ''}`).join('  '),
+        `AVERAGE ${avg ? (avg / 1000).toFixed(3) + 's' : '---'}   CLOSEST ${ok.length ? dist(Math.min(...ok.map(x => x.min))) : '---'}`],
+    };
   }
   return {
     id: 'brake', title: 'BRAKE!', color: '#ff2020', build, update, run,
-    how: 'Tailgating at 120 km/h. Brake on the brake lights. Too slow and you crash.',
-    keys: 'SPACE / TAP  -  4 PANIC STOPS',
+    how: 'Foot flat, right on his bumper at 120 km/h. Brake on his brake lights, drop back, close in again: closer every time.',
+    keys: 'SPACE / TAP TO BRAKE  -  UNTIL YOU CRASH',
   };
 })());
 
