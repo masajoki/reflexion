@@ -94,7 +94,7 @@
 
   function renderMenu() {
     show('menu');
-    // logo: refle + big red X (after the X Games); right of the X, GAMES on a white label on top and a small "ion" on the baseline
+    // logo: refle + big red X (after the X Games); then a small "ion" and GAMES on a white label, all on one baseline
     {
       const u = PX.unit(), w = cardW('menu'), XS = 1.8, SM = 0.5;
       const need = PX.measure('refle') + PX.measure('X') * XS + PX.measure('GAMES') * SM + 6;
@@ -104,7 +104,7 @@
       const P = (t, f, c, sh) => T(t, { size: k * f / u, color: c, shadow: sh });
       const B = (t, f, c) => P(t, f, c).replace('<img ', `<img style="margin-bottom:-${3 * Math.max(1, Math.round(k * f))}px" `);
       $('mTitle').innerHTML = `<div class="logo">${B('refle', 1, C.white)}${B('X', XS, C.red)}`
-        + `<div class="logoR"><span class="games">${P('GAMES', SM, C.dark, false)}</span>${B('ion', 0.34, C.white)}</div></div>`;
+        + `${B('ion', 0.34, C.white)}<span class="games">${P('GAMES', SM, C.dark, false)}</span></div>`;
     }
     const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
     $('grid').innerHTML = RX.games.map((g, i) => {
