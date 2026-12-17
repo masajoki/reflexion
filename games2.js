@@ -866,7 +866,7 @@ RX.games.push((() => {
   async function run() {
     const crowd = RX.crowdLoop(0.06);
     S.hits = 0; S.ko = null; S.win = 0; S.punches = [];
-    let n = 0, dodges = 0, round = 1, base = 1, fastest = null, bit = 0, lv = 0;   // lv: clean slips so far (speed only rises with them)
+    let n = 0, dodges = 0, round = 1, base = 1, fastest = null, lv = 0;   // lv: clean slips so far (speed only rises with them)
     const rts = [];
     const label = () => { RX.trialLabel(`ROUND ${round}`); RX.hud(`SLIPPED ${dodges}<br>HITS ${S.hits}/3`); };
     label(); RX.hint('SLIP TOWARD THE PUNCHING HAND');
@@ -878,35 +878,29 @@ RX.games.push((() => {
         round++; bell(1); RX.msg(`END OF ROUND ${round - 1}`); await RX.sleep(1600);
         label(); RX.msg(`ROUND ${round}`); RX.say('ROUND ' + (NUM[round] || '')); await RX.sleep(900); bell(1); RX.msg('BOX!'); RX.say('BOX'); await RX.sleep(600); RX.msg('');
       }
-      // from the 7th punch on he sometimes throws the one-two: jab, then the straight right as the jab comes back
+      // the 4th punch is always a one-two, and from the 7th on he sometimes throws it: jab, then the straight right as the jab comes back
       const hits0 = S.hits;
-      const seq = n > 6 && Math.random() < 0.3 ? ['jab', 'straight'] : [Math.random() < (n < 4 ? 0.65 : 0.5) ? 'jab' : 'straight'];
+      const seq = n === 4 || (n > 6 && Math.random() < 0.3) ? ['jab', 'straight'] : [Math.random() < (n < 4 ? 0.65 : 0.5) ? 'jab' : 'straight'];
       for (let pi = 0; pi < seq.length; pi++) {
       const two = pi > 0, jab = seq[pi] === 'jab';
       const side = jab ? 1 : -1, type = seq[pi], want = jab ? 'R' : 'L';
       // a small, short tell; difficulty comes from the punch speed. Time to react from the first move:
       // jab 530 ms / straight 590 ms at the start, down to 260 / 300 ms
       const tell = two ? 80 : jab ? 110 : 120, strike = Math.round(Math.max(jab ? 220 : 250, base * (jab ? 490 : 540))), dur = tell + strike;
-      const delay = two ? 30 : Math.max(350, RX.rnd(600, 1400) - Math.min(350, lv * 20));
-      S.feint = null;
-      let feintAt = null;
-      if (!two && n > 3 && delay > 700 && Math.random() < 0.35) feintAt = RX.now() + RX.rnd(250, delay - 350);
-      const ft = feintAt && setTimeout(() => { S.feint = { t0: RX.now() }; RX.sfx.thud(); }, feintAt - RX.now());
+      const delay = two ? 30 : Math.max(350, RX.rnd(600, 1400) - Math.min(350, lv * 12));
+      S.feint = null;   // no feints: he only moves when he punches
       let P = null;
       const r = await RX.reaction({ delay, timeout: dur - 70, filter: slipF, cue: () => { P = launch(side, type, tell, face(), strike); } });
-      clearTimeout(ft);
       const dir = r.ev ? RX.tapDir(r.ev) : null;
       if (dir) slip(dir);
       if (r.early) {
-        const bitFeint = !!(feintAt && RX.now() > feintAt);
-        if (bitFeint) bit++;
         S.punches = [];
         await RX.sleep(60);
         const cs = dir === 'R' ? 1 : -1;
         const C = launch(cs, cs === 1 ? 'hook' : 'straight', 70, face());
         await waitUntil(C.impact);
         takeHit(C, crowd);
-        RX.msg('TOO EARLY', bitFeint ? 'YOU BIT ON THE FEINT' : 'HE READ IT', '#ff4b4b');
+        RX.msg('TOO EARLY', 'HE READ IT', '#ff4b4b');
       } else if (r.miss) {
         await waitUntil(P.impact);
         takeHit(P, crowd);
@@ -930,7 +924,7 @@ RX.games.push((() => {
       }
       break;   // a hit ends the combination
       }
-      if (S.hits === hits0) { base *= 0.95; lv++; }   // faster only after a clean slip
+      if (S.hits === hits0) { base *= 0.97; lv++; }   // faster only after a clean slip
       label();
       await RX.sleep(S.hits >= 3 ? 250 : 650);
       if (S.hits < 3) RX.msg('');
@@ -945,7 +939,7 @@ RX.games.push((() => {
     const avg = rts.length ? rts.reduce((a, b) => a + b, 0) / rts.length : 0;
     return {
       big: `${dodges}`, label: 'PUNCHES SLIPPED', points: RX.pts(dodges, 28, 2),
-      lines: [`AVG SLIP ${avg ? (avg / 1000).toFixed(3) + 's' : '---'}   FASTEST ${fastest ? fastest + ' MS' : '---'}`, `K.O. IN ROUND ${round}${bit ? `   FEINTS BITTEN ${bit}` : ''}`],
+      lines: [`AVG SLIP ${avg ? (avg / 1000).toFixed(3) + 's' : '---'}   FASTEST ${fastest ? fastest + ' MS' : '---'}`, `K.O. IN ROUND ${round}`],
     };
   }
   return {
