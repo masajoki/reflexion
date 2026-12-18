@@ -39,7 +39,73 @@
   function record(id, res) {
     const p = parseBig(res.big); if (!p) return;
     const h = hist[id] && hist[id].kind === p.kind ? hist[id] : (hist[id] = { kind: p.kind, vals: [] });
-    h.vals.push(p.v); if (h.vals.length > 200) h.vals.shift(); saveHist();
+    if (!h.pts) h.pts = [];                                     // scores, kept from when this was added (older plays have none)
+    if (!h.at) h.at = [];                                       // when each play was (ms since 1970), likewise
+    h.vals.push(p.v); h.pts.push(res.points || 0); h.at.push(Date.now());
+    for (const k of ['vals', 'pts', 'at']) if (h[k].length > 200) h[k].shift();   // the last 200 plays per game
+    saveHist();
+  }
+  // a history chart: the last plays left to right, up is always better (times and cm are drawn upside down),
+  // dotted line at the best, the latest play marked
+  function chart(vals, low, w, color, sel = -1) {
+    const H = 64, cv = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(w * dpr); cv.height = H * dpr;
+    const c = cv.getContext('2d'); c.scale(dpr, dpr); c.imageSmoothingEnabled = false;
+    c.fillStyle = 'rgba(255,255,255,.06)'; c.fillRect(0, 0, w, H);
+    let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+    const pad = 6, X = i => vals.length < 2 ? w / 2 : pad + i * (w - 2 * pad) / (vals.length - 1);
+    const Y = v => { const u = (v - lo) / (hi - lo); return pad + (low ? u : 1 - u) * (H - 2 * pad); };
+    const b = low ? lo : hi;
+    c.fillStyle = '#ffffff'; for (let x = 0; x < w; x += 6) c.fillRect(x, Math.round(Y(b)), 3, 1);
+    c.strokeStyle = color; c.lineWidth = 2; c.beginPath();
+    vals.forEach((v, i) => { const x = Math.round(X(i)), y = Math.round(Y(v)); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+    c.fillStyle = color; vals.forEach((v, i) => c.fillRect(Math.round(X(i)) - 2, Math.round(Y(v)) - 2, 4, 4));
+    const L = vals.length - 1; c.fillStyle = '#ffffff'; c.fillRect(Math.round(X(L)) - 4, Math.round(Y(vals[L])) - 4, 8, 8);
+    c.fillStyle = color; c.fillRect(Math.round(X(L)) - 2, Math.round(Y(vals[L])) - 2, 4, 4);
+    if (sel >= 0) {                                             // the tapped play: a ring and a line down to it
+      const x = Math.round(X(sel)), y = Math.round(Y(vals[sel]));
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x, 0, 1, H);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.strokeRect(x - 5, y - 5, 10, 10);
+    }
+    return cv.toDataURL();
+  }
+  const charts = [];   // what each chart on screen shows, for the tap readout
+  function history(id, w, scoreOnly) {
+    const h = hist[id]; if (!h || !h.vals.length) return '';
+    const N = 50;
+    let out = '';
+    // scores only: on a time chart one very slow play squashes all the fast ones together; points are capped 0-1000
+    const ps = scoreOnly ? h.vals : h.pts || [];
+    if (ps.length > 1) {
+      // every list ends at the latest play, so they line up from the end (plays from before dates were kept have none)
+      const vals = ps.slice(-N), at = h.at || [], ats = vals.map((_, j) => at[at.length - vals.length + j] ?? null);
+      const k = charts.push({ vals, ats, w }) - 1;
+      out += T(`SCORE  LAST ${vals.length} PLAYS  (TAP A POINT)`, { color: C.dim, width: w })
+        + `<img class="chart" data-k="${k}" alt="Score history" src="${chart(vals, false, w, C.blue)}" style="width:${w}px;height:64px">`
+        + `<div class="tip"></div>`;
+    }
+    return out ? `<div class="hist" hidden>${out}</div>` : '';
+  }
+  // the charts stay hidden until HISTORY is pressed
+  const HBTN = '<button class="sm histBtn" type="button" aria-label="History"></button>';
+  function wireHistory(root) {
+    const b = root.querySelector('.histBtn'), box = root.querySelector('.hist'); if (!b) return;
+    if (!box) { b.remove(); return; }
+    btn(b, 'HISTORY');
+    // tap a point: date, time and score under the chart
+    box.querySelectorAll('img.chart').forEach(img => {
+      const d = charts[+img.dataset.k], tip = img.nextElementSibling;
+      img.onpointerdown = e => {
+        e.preventDefault();
+        const r = img.getBoundingClientRect(), n = d.vals.length, pad = 6;
+        const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width * d.w - pad) / (d.w - 2 * pad) * (n - 1))));
+        img.src = chart(d.vals, false, d.w, C.blue, i);
+        const t = d.ats[i], z = v => String(v).padStart(2, '0'), dt = t ? new Date(t) : null;
+        const when = dt ? `${dt.getFullYear()}-${z(dt.getMonth() + 1)}-${z(dt.getDate())} ${z(dt.getHours())}:${z(dt.getMinutes())}` : 'NO DATE';
+        tip.innerHTML = T(`${when}   SCORE ${d.vals[i]}`, { color: C.white, width: d.w });
+      };
+    });
+    b.onclick = () => { box.hidden = !box.hidden; btn(b, box.hidden ? 'HISTORY' : 'HIDE HISTORY'); if (!box.hidden) box.scrollIntoView({ block: 'nearest' }); };
   }
   function resetRecords(id) {
     if (id) { delete best[id]; delete hist[id]; } else { best = {}; hist = {}; }
@@ -72,7 +138,7 @@
   const show = id => { panels.forEach(p => $(p).classList.toggle('on', p === id)); };
   const hudOn = on => { $('top').hidden = !on; if (!on) { RX.msg(''); RX.hint(''); RX.hud(''); RX.trialLabel(''); } };
   const cardW = id => Math.max(200, $(id).querySelector('.card').clientWidth - 48);
-  const btn = (el, label, pri) => { el.innerHTML = T(label, { color: pri ? C.dark : C.ink, shadow: pri ? false : undefined }); el.setAttribute('aria-label', label); };
+  const btn = (el, label, pri, size) => { el.innerHTML = T(label, { color: pri ? C.dark : C.ink, shadow: pri ? false : undefined, ...(size ? { size } : {}) }); el.setAttribute('aria-label', label); };
 
   let deca = null;      // {results:[]}
   let current = null;   // game
@@ -90,7 +156,7 @@
 
   btn($('quit'), 'MENU');
   btn($('backBtn'), 'MENU');
-  btn($('dMenu'), 'MENU', true);
+  btn($('dMenu'), 'MENU', true, 2);
 
   function renderMenu() {
     show('menu');
@@ -126,7 +192,7 @@
     const w = cardW('confirm');
     $('cTitle').innerHTML = T('RESET ALL RECORDS?', { size: 2.5, color: C.white, width: w });
     $('cText').innerHTML = T('Every best and every score will be deleted.', { color: C.ink, width: w });
-    btn($('cYes'), 'RESET', true); btn($('cNo'), 'CANCEL');
+    btn($('cYes'), 'RESET', true, 2); btn($('cNo'), 'CANCEL');
     $('cYes').onclick = () => { RX.audio(); resetRecords(); show('menu'); renderMenu(); };
     $('cNo').onclick = () => { RX.audio(); show('menu'); renderMenu(); };
     redraw = renderConfirm;
@@ -155,7 +221,7 @@
     $('iTitle').innerHTML = T((deca ? `${i + 1}/${NG}  ` : '') + g.title, { size: 2.5, color: C.white, width: w });
     $('iHow').innerHTML = T(g.how, { color: C.ink, width: w });
     $('iKeys').innerHTML = T(g.keys, { color: C.blue, width: w });
-    btn($('goBtn'), 'START', true);
+    btn($('goBtn'), 'START', true, 2);
     redraw = () => renderIntro(i);
   }
   function openGame(i) {
@@ -181,26 +247,33 @@
   }
 
   function renderResult(i, res, prev, nb) {
+    charts.length = 0;
     show('result');
     const g = RX.games[i], w = cardW('result');
-    $('rTitle').innerHTML = T(g.title, { size: 2, color: C.white, width: w });
-    $('rBig').innerHTML = T(res.big, { size: 5, color: C.hot, width: w, fit: true }) + T(res.label || '', { color: C.dim });
+    const short = innerHeight < 520;                             // landscape phone: smaller headline so the records fit
+    $('rTitle').innerHTML = T(g.title, { size: short ? 1.5 : 2, color: C.white, width: w });
+    $('rBig').innerHTML = T(res.big, { size: short ? 3 : 5, color: C.hot, width: w, fit: true }) + T(res.label || '', { color: C.dim });
     $('rPts').innerHTML = T(`SCORE ${res.points}`, { size: 1.5, color: C.white, width: w }) + (nb ? T('NEW BEST!', { color: '#7dff8a' }) : '');
     const st = deca ? null : stats(g.id);
     const sl = st ? [`BEST    ${st.best}`, `WORST   ${st.worst}`, `AVERAGE ${st.avg}  (${st.n} ${st.n === 1 ? 'PLAY' : 'PLAYS'})`] : [];
     if (deca) { const tot = deca.results.reduce((a, r) => a + (r ? r.points : 0), 0); sl.push(`RUN TOTAL ${tot}  AFTER ${i + 1}/${NG}`); }
+    // records, then a small RESET under them (away from the buttons you press every time)
     $('rLines').innerHTML = sl.map(l => T(l, { color: C.white, width: w })).join('')
-      + (res.lines || []).filter(Boolean).map(l => T(l, { color: C.ink, width: w })).join('');
+      + (res.lines || []).filter(Boolean).map(l => T(l, { color: C.ink, width: w })).join('')
+      + (st ? `<div class="smrow">${HBTN}<button id="rr" class="sm" type="button"></button></div>` + history(g.id, w) : '');
+    wireHistory($('rLines'));
+    // the buttons stay on screen at the bottom of the card (the records above scroll); the one you press every
+    // time is the big one at the bottom right, under your thumb
     const btns = $('rBtns');
     if (deca) {
       const last = i === RX.games.length - 1;
-      btns.innerHTML = '<button id="nx" class="pri" type="button"></button><button id="qm" type="button"></button>';
-      btn($('nx'), last ? 'TOTALS' : 'NEXT >', true); btn($('qm'), 'QUIT');
+      btns.innerHTML = '<button id="qm" type="button"></button><button id="nx" class="pri big" type="button"></button>';
+      btn($('nx'), last ? 'TOTALS' : 'NEXT >', true, 2); btn($('qm'), 'QUIT');
       const next = () => last ? showDeca() : openGame(i + 1);
       $('nx').onclick = next; uiAction = next;
     } else {
-      btns.innerHTML = '<button id="rt" class="pri" type="button"></button><button id="qm" type="button"></button><button id="rs" type="button"></button><button id="rr" type="button"></button>';
-      btn($('rt'), 'AGAIN', true); btn($('qm'), 'MENU');
+      btns.innerHTML = '<button id="rs" type="button"></button><button id="qm" type="button"></button><button id="rt" class="pri big" type="button"></button>';
+      btn($('rt'), 'AGAIN', true, 2); btn($('qm'), 'MENU');
       shareBtn($('rs'), `refleXion Games  ${g.title}  ${res.big}  SCORE ${res.points}`);
       armReset($('rr'), 'RESET', () => { resetRecords(g.id); const ua = uiAction; renderResult(i, res, null, false); uiAction = ua; });
       const again = () => openGame(i);
@@ -221,11 +294,12 @@
     }
     hudOn(false);
     renderResult(i, res, prev, nb);
-    setTimeout(() => { const b = $('rBtns').firstChild; b && b.focus({ preventScroll: true }); }, 30);
-    RX.jingle(nb || res.points >= 500 ? g.id : 'over');
+    setTimeout(() => { const b = $('rBtns').querySelector('.pri'); b && b.focus({ preventScroll: true }); }, 30);
+    RX.finale();   // the MTB simulator's back-at-the-start fanfare
   }
 
   function showDeca() {
+    charts.length = 0;
     show('deca');
     const w = cardW('deca');
     const total = deca.results.reduce((a, r) => a + (r ? r.points : 0), 0);
@@ -233,13 +307,14 @@
       deca.saved = true; deca.prev = best[ALL]; deca.nb = !deca.prev || total > deca.prev.points;
       if (deca.nb) { best[ALL] = { points: total, big: String(total) }; save(); }
       record(ALL, { big: String(total) });
-      RX.jingle('all');
+      RX.finale();
     }
     const st = stats(ALL);
     $('dTitle').innerHTML = T(`ALL ${NG} RESULTS`, { size: 2.5, color: C.white, width: w })
       + T(`TOTAL ${total}`, { size: 3, color: C.hot, width: w, fit: true })
       + (deca.nb ? T('NEW BEST!', { color: '#7dff8a' }) : '')
-      + (st ? T(`BEST ${st.best}   WORST ${st.worst}   AVERAGE ${Math.round(parseFloat(st.avg))}  (${st.n} ${st.n === 1 ? 'RUN' : 'RUNS'})`, { color: C.white, width: w }) : '');
+      + (st ? T(`BEST ${st.best}   WORST ${st.worst}   AVERAGE ${Math.round(parseFloat(st.avg))}  (${st.n} ${st.n === 1 ? 'RUN' : 'RUNS'})`, { color: C.white, width: w }) + `<div class="smrow">${HBTN}</div>` + history(ALL, w, true) : '');
+    wireHistory($('dTitle'));
     $('dLines').innerHTML = RX.games.map((g, i) => { const r = deca.results[i];
       return `<div class="dl">${T(g.title, { color: C.ink })}<span class="dr">${T(r ? r.big : '---', { color: C.white })}${T(r ? String(r.points) : '0', { color: C.hot })}</span></div>`; }).join('');
     shareBtn($('dShare'), `refleXion Games  ALL ${NG}  TOTAL ${total}`);

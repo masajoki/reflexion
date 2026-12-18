@@ -159,7 +159,7 @@ const RX = (() => {
       // the hand model is a right hand; the arm at +x (this figure faces +z) is its left, so that one is mirrored
       const hg = new THREE.Group(); hg.matrixAutoUpdate = false; end.add(hg);
       hg.matrix.makeBasis(down ? V(-sx, 0, 0) : V(0, 0, 1), V(0, -1, 0), down ? V(0, 0, -1) : V(-sx, 0, 0));
-      A.hand(C.glove ?? C.skin, hg).pose(C.handPose || { flex: [[0.35, 0.5, 0.25], [0.4, 0.55, 0.25], [0.45, 0.6, 0.25], [0.5, 0.6, 0.25]], thumbTip: V(0.045, 0.07, 0.03) });
+      A.hand(C.glove ?? C.skin, hg, null, true).pose(C.handPose || { flex: [[0.35, 0.5, 0.25], [0.4, 0.55, 0.25], [0.45, 0.6, 0.25], [0.5, 0.6, 0.25]], thumbTip: V(0.045, 0.07, 0.03) });
       return [a, b, end];
     };
     const arm = x => C.anatomy && RX.anat ? armA(x) : limb(spine, x, 0.52, 0.3, 0.28, 0.1, C.arms ?? C.shirt, C.skin, C.glove ?? C.skin, 0.09);
@@ -274,6 +274,128 @@ const RX = (() => {
     o.connect(f); o2.connect(f); f.connect(g); g.connect(master); o.start(); o2.start();
     const L = { set(fr, v) { o.frequency.setTargetAtTime(fr, a.currentTime, 0.05); o2.frequency.setTargetAtTime(fr * 0.5, a.currentTime, 0.05); if (v != null) g.gain.setTargetAtTime(v, a.currentTime, 0.05); }, stop() { try { g.gain.setTargetAtTime(0, a.currentTime, 0.05); o.stop(a.currentTime + 0.3); o2.stop(a.currentTime + 0.3); } catch (e) { } } };
     loops.push(L); return L;
+  }
+  // a V10 (2005-era F1, ~19,000 rpm). One engine cycle is two crank turns (F0 = rpm / 120 Hz) and in it ten
+  // cylinders fire, each a little different, so the sound is a stack of harmonics of F0: strongest the firing
+  // order (10 x F0 = rpm / 12: ~1.5 kHz at 18,500), then the bank order (5 x), 15 x, 20 x, and every other
+  // harmonic weaker but present (the uneven firing that makes it an engine, not a buzz). Exhaust roughness: noise
+  // beaten by the same wave. Driven into a soft clipper, top cut so it barks rather than whines.
+  function v10Loop(vol = 0.06) {
+    const a = audio(); if (!a) return null;
+    const NH = 160, re = new Float32Array(NH + 1), im = new Float32Array(NH + 1);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let n = 1; n <= NH; n++) {
+      // weight on the low orders: the body of the sound is the cycle, crank and bank orders (150-750 Hz at
+      // 18,500), the firing order on top; everything above falls off fast so it is a roar, not a whine
+      let amp = (0.25 + 0.35 * rnd()) * (n <= 10 ? 1 : Math.pow(10 / n, 0.6)) / Math.sqrt(n);   // uneven cylinders; upper harmonics fall off slowly (more overtones)
+      if (n === 10) amp = 0.75; else if (n % 10 === 0) amp = 0.6 / Math.sqrt(n / 10);
+      else if (n === 5) amp = 0.8; else if (n % 5 === 0) amp = 0.4 / (n / 5);
+      else if (n === 2) amp = 0.9; else if (n === 1) amp = 0.7; else if (n === 4) amp = 0.5;
+      const ph = rnd() * Math.PI * 2; re[n] = amp * Math.cos(ph); im[n] = amp * Math.sin(ph);
+    }
+    const wave = a.createPeriodicWave(re, im), o = a.createOscillator(); o.setPeriodicWave(wave);
+    const jit = a.createOscillator(), jg = a.createGain(); jit.frequency.value = 23; jg.gain.value = 6; jit.connect(jg); jg.connect(o.detune); jit.start();
+    // exhaust: band-passed noise whose loudness follows the engine wave
+    const nb = a.createBuffer(1, a.sampleRate, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const ns = a.createBufferSource(); ns.buffer = nb; ns.loop = true;
+    const nf = a.createBiquadFilter(); nf.type = 'bandpass'; nf.Q.value = 0.7; nf.frequency.value = 1800;
+    const ng = a.createGain(); ng.gain.value = 0; const am = a.createGain(); am.gain.value = 0.35;
+    ns.connect(nf); nf.connect(ng); o.connect(am); am.connect(ng.gain);
+    const sh = a.createWaveShaper(), cur = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cur[i] = Math.tanh(2.2 * x); }
+    sh.curve = cur; sh.oversample = '2x';
+    const pre = a.createGain(), lp = a.createBiquadFilter(), hp = a.createBiquadFilter(), body = a.createBiquadFilter(), g = a.createGain();
+    pre.gain.value = 0.22; hp.type = 'highpass'; hp.frequency.value = 30; lp.type = 'lowpass'; lp.Q.value = 0.5;
+    body.type = 'lowshelf'; body.frequency.value = 220; body.gain.value = 9;   // chassis/airbox body
+    // weight under it: a sub an octave below the cycle and a low noise roar, both beaten by the engine wave
+    const sub = a.createOscillator(); sub.type = 'triangle'; const subg = a.createGain(); subg.gain.value = 0.3; sub.connect(subg); subg.connect(pre); sub.start();
+    const rs = a.createBufferSource(); rs.buffer = nb; rs.loop = true; rs.playbackRate.value = 0.7;
+    const rf = a.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 260; rf.Q.value = 0.8;
+    const rg = a.createGain(); rg.gain.value = 0.3; const ram = a.createGain(); ram.gain.value = 0.5;
+    rs.connect(rf); rf.connect(rg); o.connect(ram); ram.connect(rg.gain); rg.connect(pre); rs.start();
+    o.connect(pre); ng.connect(pre); pre.connect(sh); sh.connect(hp); hp.connect(body); body.connect(lp); lp.connect(g); g.connect(master);
+    g.gain.value = vol; o.start(); ns.start();
+    const L = {
+      set(rpm, v) {
+        const t = a.currentTime, k = 0.03, f = rpm / 12;
+        o.frequency.setTargetAtTime(rpm / 120, t, k); sub.frequency.setTargetAtTime(rpm / 240, t, k);
+        lp.frequency.setTargetAtTime(Math.min(9000, 1500 + f * 4), t, k);   // open: the overtones come through
+        nf.frequency.setTargetAtTime(Math.min(4000, 600 + f * 1.4), t, k);
+        pre.gain.setTargetAtTime(0.16 + rpm / 90000, t, k);                  // harder (more bark) as it revs
+        if (v != null) g.gain.setTargetAtTime(v, t, 0.05);
+      },
+      stop() { try { g.gain.setTargetAtTime(0, a.currentTime, 0.05); o.stop(a.currentTime + 0.3); ns.stop(a.currentTime + 0.3); sub.stop(a.currentTime + 0.3); rs.stop(a.currentTime + 0.3); jit.stop(a.currentTime + 0.3); } catch (e) { } },
+    };
+    loops.push(L); return L;
+  }
+  // An inline four (MX-5 ND, 2.0 Skyactiv-G), built the way car makers design a "good" engine sound:
+  //  - a clear firing order (2nd order: rpm/60 x 2, ~200 Hz at 6,000) with its integer harmonics (4th, 6th, 8th),
+  //    in simple ratios, which listeners find pleasant and read as sporty (SAE 2024-26-0207; FEV, SAE 2003-01-1508);
+  //  - the 2nd-4th orders lifted for power (KSNVE 2012), a little 3rd order for smoothness;
+  //  - a touch of the half orders next to the firing order (1.5, 2.5): they beat against it, the roughness that
+  //    makes it sound powerful and aggressive (Frank et al.; active-sound patent US 11062690), but only on load,
+  //    since too much is just harsh;
+  //  - load-dependent: foot down is louder, brighter and rougher, with intake roar (the ND pipes its induction
+  //    sound into the cabin); off the throttle it drops to a soft, rounder burble.
+  // set(rpm, volume, load 0..1)
+  function i4Loop(vol = 0.06) {
+    const a = audio(); if (!a) return null;
+    const wave = amps => { const re = new Float32Array(amps.length), im = new Float32Array(amps.length);
+      amps.forEach((v, n) => { const ph = n * 1.7; re[n] = v * Math.cos(ph); im[n] = v * Math.sin(ph); }); return a.createPeriodicWave(re, im); };
+    // harmonics of the half order (base = rpm / 120): harmonic n is engine order n / 2
+    const H = 24, ia = new Float32Array(H + 1), ha = new Float32Array(H + 1);
+    const ORD = { 2: 0.3, 4: 1.0, 6: 0.32, 8: 0.62, 10: 0.12, 12: 0.34, 14: 0.08, 16: 0.2, 20: 0.1, 24: 0.06 };   // orders 1,2,3,4,5,6,7,8,10,12
+    for (const n in ORD) ia[n] = ORD[n];
+    ha[3] = 0.55; ha[5] = 0.7; ha[7] = 0.25; ha[1] = 0.2; ha[9] = 0.12;                                         // orders 0.5,1.5,2.5,3.5,4.5
+    const mk = (amps, g0) => { const o = a.createOscillator(), g = a.createGain(); o.setPeriodicWave(wave(amps)); g.gain.value = g0; o.connect(g); o.start(); return { o, g }; };
+    const main = mk(ia, 1), half = mk(ha, 0.1);
+    // intake roar: noise around 300-900 Hz, pulsed by the firing
+    const nb = a.createBuffer(1, a.sampleRate, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const ns = a.createBufferSource(); ns.buffer = nb; ns.loop = true;
+    const nf = a.createBiquadFilter(); nf.type = 'bandpass'; nf.Q.value = 0.9; nf.frequency.value = 500;
+    const ng = a.createGain(); ng.gain.value = 0; const am = a.createGain(); am.gain.value = 0.25;
+    ns.connect(nf); nf.connect(ng); main.o.connect(am); am.connect(ng.gain); ns.start();
+    const sh = a.createWaveShaper(), cur = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cur[i] = Math.tanh(1.8 * x); }
+    sh.curve = cur; sh.oversample = '2x';
+    const pre = a.createGain(), hp = a.createBiquadFilter(), lp = a.createBiquadFilter(), g = a.createGain();
+    pre.gain.value = 0.3; hp.type = 'highpass'; hp.frequency.value = 35; lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.value = 1500; g.gain.value = vol;
+    main.g.connect(pre); half.g.connect(pre); ng.connect(pre); pre.connect(sh); sh.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master);
+    const L = {
+      set(rpm, v, load = 1) {
+        const t = a.currentTime, k = 0.04, f = rpm / 120;
+        main.o.frequency.setTargetAtTime(f, t, k); half.o.frequency.setTargetAtTime(f, t, k);
+        half.g.gain.setTargetAtTime(0.04 + 0.2 * load, t, 0.08);                            // roughness only on load
+        ng.gain.setTargetAtTime(0, t, 0.08); am.gain.setTargetAtTime(0.05 + 0.3 * load, t, 0.08);   // intake roar
+        nf.frequency.setTargetAtTime(300 + rpm * 0.08, t, k);
+        lp.frequency.setTargetAtTime((700 + rpm * 0.18) * (0.55 + 0.45 * load), t, 0.08);      // brighter on load
+        pre.gain.setTargetAtTime(0.18 + 0.22 * load, t, 0.08);                               // harder into the clipper
+        if (v != null) g.gain.setTargetAtTime(v, t, 0.06);
+      },
+      stop() { try { g.gain.setTargetAtTime(0, a.currentTime, 0.05); for (const x of [main.o, half.o, ns]) x.stop(a.currentTime + 0.3); } catch (e) { } },
+    };
+    loops.push(L); return L;
+  }
+  // the end-of-game sound: the MTB simulator's "back at the start" fanfare (Sfx.record in BikeSim/web/src/sound.js):
+  // a G-major arpeggio (G4 B4 D5 G5) on detuned-saw brass, then the chord held, through a short warehouse echo
+  function finale() {
+    const a = audio(); if (!a) return;
+    const out = a.createGain(); out.connect(master);
+    const verb = a.createGain(); verb.gain.value = 0.22; out.connect(verb);
+    for (const [dt, fb] of [[0.067, 0.45], [0.113, 0.38]]) {
+      const d = a.createDelay(1), g = a.createGain(), lp = a.createBiquadFilter();
+      d.delayTime.value = dt; g.gain.value = fb; lp.type = 'lowpass'; lp.frequency.value = 1800;
+      verb.connect(d); d.connect(lp); lp.connect(g); g.connect(d); lp.connect(master);
+    }
+    const brass = (freq, dur, vol, t0) => {
+      const t = a.currentTime + t0, f = a.createBiquadFilter(), g = a.createGain();
+      f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(freq * 1.2, t); f.frequency.exponentialRampToValueAtTime(freq * 5, t + 0.06); f.frequency.exponentialRampToValueAtTime(freq * 2, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03); g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      for (const det of [-7, 7]) { const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = det; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
+      f.connect(g); g.connect(out);
+    };
+    [[392, 0], [494, 0.14], [587, 0.28], [784, 0.42]].forEach(([f, t]) => brass(f, 0.2, 0.045, t));   // quieter than the MTB's: it was too loud here
+    [392, 494, 587, 784].forEach(f => brass(f, 1.0, 0.022, 0.6));
   }
   function crowdLoop(vol = 0.06) {
     const n = noise(3600, vol, 700, 'bandpass', 0, false); if (!n) return null;
@@ -400,7 +522,7 @@ const RX = (() => {
   return {
     renderer, camera, get scene() { return scene; }, set scene(s) { scene = s; },
     mat, basic, box, cyl, sph, taper, group, sign, textTex, terrain, newScene, setCam, person,
-    audio, tone, noise, sfx, say, engineLoop, crowdLoop, stopLoops,
+    audio, tone, noise, sfx, say, engineLoop, v10Loop, i4Loop, finale, crowdLoop, stopLoops,
     msg, hint, hud, trialLabel, refreshText, flash, $, esc,
     now, sleep, inputWithin, waitInput, showCue, reaction, abortAll, guard, ABORT, isPress, tapDir,
     set onInput(f) { onInput = f; }, set update(f) { update = f; },

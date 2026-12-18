@@ -35,6 +35,16 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .g .be{margin-top:auto}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 #rLines,#dLines{display:flex;flex-direction:column;gap:6px}
+#result .card{max-height:100%}
+#result .body{display:flex;flex-direction:column;gap:14px;overflow:auto;min-height:0;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+/* every pair of action buttons: the yellow one you press most is on the right (bottom on a phone) */
+.acts{justify-content:flex-end;flex-wrap:nowrap;gap:10px}
+.acts button{min-height:54px;flex:0 0 auto}.acts .big{flex:1 1 auto;max-width:300px}
+@media (max-width:520px){.acts{flex-wrap:wrap}.acts button{flex:1 1 40%}.acts .big{flex:1 1 100%;max-width:none;order:3}}
+@media (max-height:520px){#result .card{padding:10px 16px;gap:8px}#result .body{gap:6px}.acts button{min-height:46px}}
+img.chart{cursor:pointer;touch-action:none;display:block;image-rendering:pixelated;margin-bottom:6px}.smrow{display:flex;gap:10px;align-items:center}.smrow button.sm{margin-top:4px}.hist[hidden]{display:none}.tip{min-height:12px}.hist{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+button.sm{min-height:32px;padding:4px 10px;box-shadow:2px 2px 0 rgba(0,0,0,.6);align-self:flex-start;margin-top:4px}
+.stat{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.stat>div{display:flex;flex-direction:column;gap:6px}
 #dLines .dr{display:flex;gap:16px;align-items:center}#dTitle{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
 #dLines .dl{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid rgba(244,246,200,.15);padding-bottom:5px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -58,36 +68,40 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   <div id="iTitle"></div>
   <div id="iHow"></div>
   <div id="iKeys"></div>
-  <div class="row"><button id="goBtn" class="pri" type="button" aria-label="Start"></button><button id="backBtn" type="button" aria-label="Menu"></button></div>
+  <div class="row acts"><button id="backBtn" type="button" aria-label="Menu"></button><button id="goBtn" class="pri big" type="button" aria-label="Start"></button></div>
 </div></div>
 
 <div id="result" class="panel"><div class="card">
+  <div class="body">
   <div id="rTitle"></div>
   <div id="rBig"></div>
   <div id="rPts"></div>
   <div id="rLines"></div>
-  <div class="row" id="rBtns"></div>
+  </div>
+  <div class="row acts" id="rBtns"></div>
 </div></div>
 
 <div id="confirm" class="panel"><div class="card">
   <div id="cTitle"></div>
   <div id="cText"></div>
-  <div class="row"><button id="cYes" class="pri" type="button" aria-label="Reset"></button><button id="cNo" type="button" aria-label="Cancel"></button></div>
+  <div class="row acts"><button id="cNo" type="button" aria-label="Cancel"></button><button id="cYes" class="pri big" type="button" aria-label="Reset"></button></div>
 </div></div>
 
 <div id="deca" class="panel"><div class="card">
   <div id="dTitle"></div>
   <div id="dLines"></div>
-  <div class="row"><button id="dMenu" class="pri" type="button" aria-label="Menu"></button><button id="dShare" type="button" aria-label="Share"></button></div>
+  <div class="row acts"><button id="dShare" type="button" aria-label="Share"></button><button id="dMenu" class="pri big" type="button" aria-label="Menu"></button></div>
 </div></div>
 
 <script src="three.min.js"></script>
-<script src="font.js?v=188"></script>
-<script src="engine.js?v=188"></script>
-<script src="games1.js?v=188"></script>
-<script src="games2.js?v=188"></script>
-<script src="games3.js?v=188"></script>
-<script src="music.js?v=188"></script>
-<script src="main.js?v=188"></script>
+<script src="font.js?v=269"></script>
+<script src="engine.js?v=269"></script>
+<script src="man.js?v=269"></script>
+<script src="woman.js?v=269"></script>
+<script src="games1.js?v=269"></script>
+<script src="games2.js?v=269"></script>
+<script src="games3.js?v=269"></script>
+<script src="music.js?v=269"></script>
+<script src="main.js?v=269"></script>
 </body>
 </html>

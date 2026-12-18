@@ -280,7 +280,8 @@ RX.games.push((() => {
     else { while (S.gear > 0 && rpmAt(S.gear) < 3000 && rpmAt(S.gear - 1) < 6000) S.gear--; }
     const want = Math.max(900, Math.min(7500, rpmAt(S.gear)) + (flat ? 250 * Math.sin(S.t * 40) * 0.1 : 0));
     S.rpm = (S.rpm || 6000) + (want - (S.rpm || 6000)) * Math.min(1, dt * 12);
-    if (S.eng) S.eng.set(S.rpm / 60 * 2, flat ? 0.075 : 0.03);   // a four fires twice a revolution
+    S.load = (S.load || 0) + ((flat ? 1 : 0) - (S.load || 0)) * Math.min(1, dt * 8);
+    if (S.eng) S.eng.set(S.rpm, 0.035 + 0.04 * S.load, S.load);   // an inline four: see RX.i4Loop
     legs(dt);
     if (S.running) RX.hud(`${Math.round(S.v * 3.6)} km/h   GAP ${Math.max(0, S.gap).toFixed(1)} m`);
   }
@@ -288,7 +289,7 @@ RX.games.push((() => {
   async function run() {
     const res = [];
     S.running = true; reset();
-    S.eng = RX.engineLoop(80, 0.05, 'sawtooth');
+    S.eng = RX.i4Loop(0.05);
     let lv = 0, stop = 0;   // lv: how close you sit; it only tightens after a clean stop
     RX.hint('BRAKE ON HIS BRAKE LIGHTS');
     while (!S.crash) {
@@ -374,32 +375,54 @@ RX.games.push((() => {
     box(0.04, LEN, 0.004, new THREE.MeshPhongMaterial({ map: rulerTex(), flatShading: true, shininess: 30 }), 0, LEN / 2, 0, S.ruler);
     // dropper: only his pinch at the top of the ruler is ever near the view; kept as an empty mover
     S.top = group(0, HAND_Y + LEN - 0.03, 0);
-    // your hand, as in the standard test: forearm level from the right, back of the hand up, thumb on your side and
-    // the index finger curled; the ruler hangs between the PAD of the thumb and the TIP of the index finger (people
-    // catch with the fingertips, not the base of the fingers). The other fingers curl under, behind the ruler.
-    // Hand frame (RX.anat.hand): +x thumb side = toward you, +y fingers = toward the ruler (-x), +z palm = down.
-    const A = RX.anat, V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const hg = new THREE.Group(); hg.matrixAutoUpdate = false; RX.scene.add(hg);
-    // wrist: the index fingertip (hand y 0.11, 6.4 cm below the back of the hand) at the ruler's zero, just behind it
-    const W = V(0.117, HAND_Y + 0.064, -0.048);
-    S.hand = A.hand(0xe0ac80, hg);
+    // your RIGHT hand, as the test is done (NPL "Measurement at home: reaction time"; AMNH OLogy; Topend Sports; a
+    // side-on photo of the test): forearm out level from the right, thumb on top, so the palm faces you. The ruler is
+    // pinched between the PADS of the thumb and forefinger: the forefinger, nearly straight, behind the ruler with its
+    // pad toward you; the thumb in front with its pad toward the ruler; the other fingers curled into the palm.
+    // Thumb and forefinger start ~1 cm apart around the zero mark and pinch it on the drop.
+    // the same CC0 woman rig as BALL DROP / LIGHTS OUT (a real hand: four fingers of three joints and a thumb);
+    // only the right forearm and hand show, in a long sleeve
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const me = RX.man('woman', { White: 0x2d4f78 }, { sleeve: { bones: /^(Shoulder|UpperArm|LowerArm)\./, color: 0x2d4f78, hide: /^(Shoulder|UpperArm|Torso|Chest|Neck)\./ }, inflate: 0.01 });
+    RX.scene.add(me.root); S.me = me;
+    for (const k of Object.keys(me.mats)) if (k !== 'Skin' && k !== 'Sleeve') me.mats[k].visible = false;
+    for (const k of ['Skin', 'Sleeve']) { const m = me.mats[k]; m.userData.lit = 0.18; m.emissive.copy(m.color).multiplyScalar(0.18); }   // this room is brightly lit
+    me.bone.Neck.scale.setScalar(0.001); me.bone['Shoulder.L'].scale.setScalar(0.001);     // the left arm isn't in this test
+    me.root.rotation.y = Math.PI; me.root.updateMatrixWorld(true);
+    // stand her so the right shoulder is behind and to the right of the hand, below the eye (forearm level)
+    const SH = V(0.5, HAND_Y + 0.2, 0.16);
+    me.root.position.add(SH.clone().sub(me.at('UpperArm.R'))); me.root.updateMatrixWorld(true);
+    // forefinger behind the ruler, thumb in front (toward you), each ~5 mm off it when open, closing on the catch;
+    // the tips sit just under the zero mark so the top of the fingers is at zero
+    const POLE = V(0.8, -0.6, 0.2), Y0 = HAND_Y - 0.006;
+    let wr = V(0.14, HAND_Y + 0.02, 0.0);
+    // curl fingers toward the palm about one fixed axis per finger (across the knuckle), so every joint keeps bending
+    const PALM = V(0, -0.15, 1).normalize();                              // right hand, thumb up: the palm faces you
+    let palm = PALM.clone();                                               // the palm's direction after the wrist bends back
+    const fingerCurl = (names, a, w = [0.4, 0.35, 0.25]) => {
+      for (const f of names) {
+        const q = new THREE.Quaternion(); me.bone[f + '2.R'].getWorldQuaternion(q);
+        const ax = new THREE.Vector3().crossVectors(V(0, 1, 0).applyQuaternion(q), palm).normalize();
+        [f + '2', f + '3', f + '4'].forEach((b, i) => me.turn(b + '.R', ax, a * w[i]));
+      }
+    };
     S.pose = c => {
-      hg.matrix.makeBasis(V(0, 0, 1), V(-1, 0, 0), V(0, -1, 0)).setPosition(W.clone().add(V(0, 0, 0.002 * c)));   // the hand comes in to meet it
-      return S.hand.pose({
-        flex: [[0.8, 1.0, 0.4], [0.9, 1.1, 0.4], [1.0, 1.1, 0.4], [1.1, 1.1, 0.4]],
-        spread: [0.05, 0, -0.06, -0.14],
-        // thumb opposed: its pad faces the index fingertip across the ruler, nail toward you; it closes on the catch
-        thumbTip: V(0.075 - 0.02 * c, 0.112, 0.062), thumbBend: V(0.4, 0.2, 1), thumbNail: V(1, 0, -0.3),
-      });
+      const gap = 0.007 - 0.0045 * c, IDX = V(-0.006, Y0, -0.002 - gap - 0.007), TH = V(-0.006, Y0 + 0.004, 0.002 + gap + 0.006);   // the forefinger's middle joint behind the ruler, the thumb tip in front (pads ~6-7 mm in)
+      for (let it = 0; it < 6; it++) {
+        me.reach('R', wr, POLE);
+        me.hand('R', PALM, 0, 0, 1);
+        // the ruler is thin: forefinger and middle finger only lightly bent behind it, the thumb's pad presses it onto them
+        fingerCurl(['Index'], 0.7 + 0.2 * c); fingerCurl(['Middle'], 0.9 + 0.2 * c);
+        fingerCurl(['Ring'], 1.3); fingerCurl(['Pinky'], 1.6);
+        me.aim('Thumb1.R', TH); me.aim('Thumb2.R', TH); me.aim('Thumb3.R', TH);   // thumb pointing at the ruler's near face
+        wr.add(IDX.clone().sub(me.at('Index3.R')));
+      }
+      return me;
     };
     S.pose(0);
-    // elbow bent: the upper arm comes back toward you, out of the bottom right of the view
-    const el = V(0.37, HAND_Y + 0.045, -0.03), sh = V(0.52, HAND_Y + 0.25, 0.3);
-    A.seg(A.FOREARM, 0xe0ac80, RX.scene).set(el, W, V(0, 1, 0));
-    A.seg(A.UPPER_ARM, 0xd62828, RX.scene).set(sh, el, V(0, 1, 0));
     S.mark = box(0.05, 0.003, 0.012, RX.basic(0xff2020), 0, 0, 0.004); S.mark.visible = false;
     S.t = 0; S.running = false; reset(0);
-    RX.setCam([0.08, HAND_Y + 0.13, 0.62], [0.08, HAND_Y + 0.09, 0], 40);   // close on your hand: the top of the ruler is out of view
+    RX.setCam([0.08, HAND_Y + 0.05, 0.62], [0.08, HAND_Y + 0.09, 0], 40);   // side on at hand height, as photos of the test are taken
   }
   function reset() { S.d = 0; S.falling = false; S.caught = null; S.ruler.position.y = HAND_Y; S.top.position.x = 0; S.pose(0); S.mark.visible = false; }
   function update(dt) {

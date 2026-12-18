@@ -21,6 +21,7 @@ RX.games.push((() => {
   const { box, sph, group } = RX;
   let S = {};
   const G = 9.81, BALL_R = 0.036, HOVER = 0.1;
+  const TR_SCALE = 0.92, TR_HAND = 0.75;            // the woman model at 1.65 m; her hands at life size (~17 cm)
   const VH = 14;                                  // how fast your hand chases the ball down (m/s) once you move
   const LOWER = [0, 0.03, 0.06, 0.09, 0.12];      // the trainer holds the balls a little lower each round (less time)
   // The drill (tennis / F1 warm-up): the trainer holds a ball in each hand, arms out, palms down. Your hands hover
@@ -32,26 +33,26 @@ RX.games.push((() => {
     box(9, 4, 0.1, 0xd9dde2, 0, 2, -3.2);                                       // walls
     box(0.1, 4, 9, 0xcfd4da, -4.5, 2, 0); box(0.1, 4, 9, 0xcfd4da, 4.5, 2, 0);
     box(9, 0.4, 0.11, 0x1b6f6a, 0, 0.2, -3.15);                                  // kick board
-    RX.sign(['refleXion LAB'], 2.2, 0.36, { bg: '#1b6f6a', fg: '#ffffff', w: 384, h: 64 }).position.set(1.9, 2.3, -3.14);
-    for (let i = 0; i < 4; i++) box(0.05, 2.6, 0.05, 0xa8794a, -3.6 + i * 0.5, 1.3, -3.05);   // wall bars
-    for (let j = 0; j < 9; j++) box(1.55, 0.035, 0.035, 0xa8794a, -2.85, 0.25 + j * 0.28, -3.05);
-    for (let i = 0; i < 3; i++) { box(0.5, 0.06, 0.5, 0x2a2a30, 2.6 + i * 0.6, 0.6, -2.7); box(0.06, 0.6, 0.06, 0x2a2a30, 2.6 + i * 0.6, 0.3, -2.7); }
-    box(1.8, 0.2, 0.7, 0x3a3f4a, 3.2, 0.1, -1.4); box(1.8, 0.12, 0.7, 0x1b6f6a, 3.2, 0.26, -1.4);   // mat
-    S.tr = RX.person({ shirt: 0x1b6f6a, shorts: 0x23262e, legs: 0x23262e, skin: 0xc68e62, hair: 0x1d140c, shoes: 0xf1f1f1,
-      anatomy: true, palms: 'down',   // fingers round the top of the ball, thumb under it
-      handPose: { flex: [[0.55, 0.8, 0.4], [0.6, 0.85, 0.4], [0.6, 0.85, 0.4], [0.65, 0.85, 0.4]], spread: [0.15, 0, -0.12, -0.25], thumbTip: new THREE.Vector3(0.03, 0.06, 0.05) } });
-    S.tr.root.position.set(0, 0, -0.62);
+    // people: Quaternius's CC0 low-poly "Man" (1.85k triangles, flat colours), scaled to 1.77 m
+    // the trainer: Quaternius's CC0 "Animated Woman"; hair, top and shorts in different colours every time you play
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    const hair = pick([0x1a1310, 0x3b2416, 0x6a4022, 0x9a5a2c, 0xc8a050, 0xe0c27a, 0x7a2e1c]);
+    S.tr = RX.man('woman', { Hair_Blond: hair, Hair_Brown: hair, White: pick([0xf2f2f2, 0x1b6f6a, 0xd9483b, 0x2f5fa8, 0xf0c63c, 0x7a4fa0, 0xe88aa8, 0x2b2b2b]),
+      Orange: pick([0x23262e, 0x3a4a6a, 0x6b4a2e, 0x2f5a3a, 0x8a1f2a, 0xc9c2b0]) });
+    RX.scene.add(S.tr.root); S.tr.root.scale.setScalar(TR_SCALE); S.tr.root.position.set(0, 0, -0.29);   // she holds the balls out at arm's length
+    // you: the same man facing him, your eyes at the camera (head hidden); you only see your arms and hands
+    S.me = RX.man('woman', { White: 0x2d4f78, Orange: 0x23262e }, { sleeve: { bones: /^(Shoulder|UpperArm|LowerArm)\./, color: 0x2d4f78, hide: /^(Shoulder|UpperArm|Torso|Chest|Neck)\./ }, inflate: 0.01 }); RX.scene.add(S.me.root);   // a long-sleeved training top
+    // your arms use the same rig as hers (a real hand: four fingers of three joints and a thumb), sized to a 1.77 m
+    // man: upper arm ~29 cm, forearm ~26 cm, hand ~19 cm wrist to fingertip
+    for (const sd of ['L', 'R']) { S.me.bone['LowerArm.' + sd].position.multiplyScalar(1.33); S.me.bone['Wrist.' + sd].position.multiplyScalar(1.1); }
+    for (const sd of ['L', 'R']) S.tr.bone['Wrist.' + sd].scale.setScalar(TR_HAND);
+    for (const sd of ['L', 'R']) S.me.bone['Wrist.' + sd].scale.setScalar(0.78);
+    S.me.root.scale.setScalar(0.983); S.me.root.rotation.y = Math.PI; S.me.root.position.set(0, -0.05, 0.787);   // knees a little bent, eyes just above the hands
+    S.me.bone.Neck.scale.setScalar(0.001);
+    // only your arms are drawn: looking down after the ball you'd otherwise see the inside of your own chest
+    for (const k of Object.keys(S.me.mats)) if (k !== 'Skin' && k !== 'Sleeve') S.me.mats[k].visible = false;
     S.balls = [sph(BALL_R, 0xd7e83a, 0, 1.3, 0, RX.scene, 10), sph(BALL_R, 0xd7e83a, 0, 1.3, 0, RX.scene, 10)];
-    // your two hands, palm down, hovering over the trainer's: anatomical hands and arms (upper arm 0.31 m, forearm
-    // 0.27 m) from your shoulders, elbows bent a little and out to the sides
-    const A = RX.anat, SKIN = 0xe0ac80;
-    S.my = [-1, 1].map(s => {
-      const g = group(0, 0, 0); g.scale.x = s;                             // mirror frame for the left hand
-      const hand = A.hand(SKIN, g);
-      const upper = A.seg(A.UPPER_ARM, SKIN, RX.scene), sleeve = A.seg(A.SLEEVE, 0x1b6f6a, RX.scene);   // bare arm, T-shirt sleeve over its top half
-      const fore = A.seg(A.FOREARM, SKIN, RX.scene);
-      return { g, hand, upper, sleeve, fore, s, c: 0 };
-    });
+    S.my = [-1, 1].map(s => ({ s, c: 0, side: s < 0 ? 'L' : 'R' }));   // your left hand on the left of the screen
     S.t = 0; reset(0);
   }
   function reset(k = 0) {
@@ -59,10 +60,7 @@ RX.games.push((() => {
     S.balls.forEach(b => { b.userData = { held: true, caught: false }; });
     if (S.my) S.my.forEach(h => { h.holds = null; });
   }
-  function handPos(side) {                     // trainer's hand holding the ball on screen side (-1 left, +1 right)
-    const el = side < 0 ? S.tr.J.lEl : S.tr.J.rEl;
-    return el.localToWorld(V3(0, -0.33, 0.0));
-  }
+  function handPos(side) { return S.hold[side < 0 ? 0 : 1]; }   // where the trainer's hand holds the ball (-1 left, +1 right)
   // where a hand that starts moving rt ms after the drop meets the ball (falls from y0); null if the ball lands first
   function meet(y0, yHand, rt) {
     const r = rt / 1000, A = 0.5 * G, B = -VH, C = yHand + VH * r - y0;     // yHand - VH (t - r) = y0 - 0.5 G t^2
@@ -73,13 +71,23 @@ RX.games.push((() => {
   function update(dt) {
     S.t += dt; const n = RX.now();
     const a = -1.22 + LOWER[S.k];
-    const fl = S.flick ? Math.max(0, 1 - (n - S.flick.t) / 250) * -0.1 : 0;   // the dropping hand flicks open
-    S.tr.pose({ lSh: [a + (S.flick && S.flick.side < 0 ? fl : 0), 0, -0.1], rSh: [a + (S.flick && S.flick.side > 0 ? fl : 0), 0, 0.1],
-      lEl: [-0.25, 0, 0], rEl: [-0.25, 0, 0], neck: [0.2, 0, 0], spine: [0.08, 0, 0], y: 0.9, lHip: [-0.1, 0, 0], lKn: [0.15, 0, 0], rHip: [-0.1, 0, 0], rKn: [0.15, 0, 0] });
-    S.tr.root.updateMatrixWorld(true);
+    // his hands held out in front at chest height, palm down, each pinching a ball from above; lower each round;
+    // the dropping hand springs open
+    S.tr.root.updateMatrixWorld(true); S.me.root.updateMatrixWorld(true);
+    S.hold = [-1, 1].map(s => {
+      const open = S.flick && S.flick.side === s ? Math.min(1, (n - S.flick.t) / 60) : 0;
+      const side = s < 0 ? 'R' : 'L', w = V3(s * (0.22 + 0.04 * open), 1.36 - LOWER[S.k] * 0.6 + 0.02 * open, 0.1 - 0.05 * open);   // letting go, the hand opens and draws back out of the way   // shoulder height
+      S.tr.reach(side, w, V3(s * 0.7, -1, -0.3));
+      // palm down, the wrist straight in line with the forearm; the ball is squeezed across its middle between
+      // the thumb tip on one side and the little finger on the other (the other fingers over its top), so it
+      // can't slip out. Dropping it, the hand opens.
+      S.tr.hand(side, V3(0, -1, 0), 1.25 - 0.8 * open, 1.0 - 0.7 * open);
+      const t = S.tr.tips(side);
+      return t.thumb.clone().lerp(t.pinky, 0.5);
+    });
     S.balls.forEach((b, i) => {
       const side = i ? 1 : -1, u = b.userData;
-      if (u.held) { const p = handPos(side); b.position.set(p.x, p.y - 0.065, p.z); return; }
+      if (u.held) { b.position.copy(handPos(side)); return; }
       if (u.caught) return;
       // free fall from the moment of release, then bounces that lose 40% of their speed each time
       let t = (n - u.t0) / 1000, h = u.y0 - BALL_R, v = Math.sqrt(2 * G * Math.max(0, h)), tf = v / G, y = 0;
@@ -87,50 +95,53 @@ RX.games.push((() => {
       else { t -= tf; if (!u.bounced) { u.bounced = true; RX.sfx.thud(); } while (v > 0.4 && t > 2 * (v *= 0.6) / G) t -= 2 * v / G; y = v > 0.4 ? Math.max(0, v * t - 0.5 * G * t * t) : 0; }
       b.position.y = BALL_R + y;
     });
+    // you bend down after the ball (knees and hips), so a low catch is still within arm's reach, and your eyes
+    // follow the ball down: the view tilts and drops with it, the catch always in sight
+    let low = 1.3, track = null;
+    const go0 = S.go;
+    if (go0 && n > go0.at) { const hb = S.my.find(h => h.s === go0.side), hy = Math.max(go0.stopY, (hb.home ? hb.home.y : 1.4) - VH * (n - go0.at) / 1000); low = Math.min(low, hy); }
+    S.balls.forEach(b => { if (!b.userData.held && b.position.y > BALL_R + 0.01 && !b.userData.caught) { low = Math.min(low, b.position.y); track = track || b; } });
+    S.balls.forEach(b => { if (b.userData.caught) { low = Math.min(low, b.position.y); track = b; } });
+    const dipT = Math.min(0.55, Math.max(0, 1.15 - low) * 0.9);   // a squat as deep as the catch is low
+    S.dip = (S.dip || 0) + (dipT - (S.dip || 0)) * Math.min(1, dt * 14);
+    S.me.root.position.set(0, -0.05 - S.dip, 0.787 - S.dip * 0.25); S.me.root.updateMatrixWorld(true);
+    // gaze: from the usual point (between her hands) onto the ball itself, the further it has fallen the more,
+    // and the eyes focus in on it (narrower view), so a low catch still fills the screen
+    const by = track ? Math.max(0.3, track.position.y) : 1.2, w = track ? Math.min(1, Math.max(0, (1.25 - by) / 0.35)) : 0;
+    const tgt = { x: track ? track.position.x * 0.8 * w : 0, y: 1.12 + (by - 1.12) * w, z: -0.3 + ((track ? track.position.z : 0) + 0.3) * w, f: 70 - 22 * w };
+    S.look = S.look || { ...tgt }; const kk = Math.min(1, dt * 12);
+    for (const k of ['x', 'y', 'z', 'f']) S.look[k] += (tgt[k] - S.look[k]) * kk;
     // your hands: hover over the trainer's until you move; the moving one dives straight down after its ball
     S.my.forEach(h => {
       const ball = S.balls[h.s < 0 ? 0 : 1], u = ball.userData;
-      const home = u.held ? ball.position.clone().add(V3(0, HOVER, 0.02)) : (h.home || ball.position.clone().add(V3(0, HOVER, 0.02)));
+      // waiting just outside and in front of the ball, so you can see it; the dive closes in on it
+      const OFF = V3(0, HOVER, 0.04);   // waiting just above her hand (a little to your side of it), palm down
+      const home = u.held ? ball.position.clone().add(OFF) : (h.home || ball.position.clone().add(OFF));
       if (u.held) h.home = home.clone();
       let hp = home.clone();
       const go = S.go;
       if (go && go.side === h.s && n > go.at) {
         const y = home.y - VH * (n - go.at) / 1000;
         hp.y = Math.max(go.stopY, y);
+        const k = Math.min(1, (home.y - hp.y) / 0.12); hp.x -= OFF.x * k; hp.z -= (OFF.z - 0.02) * k;
         if (go.ball && hp.y <= go.stopY + 1e-6) { go.ball.userData.caught = true; h.holds = go.ball; if (!go.got) { go.got = true; RX.sfx.hit(); } }
       }
       // the hand closes round the ball as it gets there; open and relaxed while it hovers
       const closing = go && go.side === h.s && n > go.at ? Math.min(1, (home.y - hp.y) / Math.max(0.05, home.y - go.stopY)) : 0;
       h.c += (closing - h.c) * 0.35;
-      // going for it, the hand turns palm up on the way down (thumb outward) and scoops the ball from underneath;
-      // the fingers only close round it at the end
-      const turn = Math.min(1, h.c * 1.8), sm = turn * turn * (3 - 2 * turn), c = Math.max(0, h.c * 2 - 1), L = (a, b) => a + (b - a) * c;
-      // the palm centre (6 cm from the wrist) over the ball while it hovers; under the ball once it's turned
-      h.g.position.copy(hp).add(V3(0, 0.012 - sm * (0.062 + 0.035 + BALL_R), 0));
-      // the hand carries on the line of the forearm (wrist straight, as a hand held out over something does), palm down
-      const fwd = h.g.position.clone().sub(V3(h.s * 0.24, 1.05, 0.5)).normalize(); fwd.x *= h.s;   // roughly elbow -> hand (in the mirrored frame for the left)
-      const py = fwd.lerp(V3(0, -0.15, -1).normalize(), 0.25).normalize(), R = new THREE.Matrix4().makeRotationAxis(py, Math.PI * 0.95 * sm);
-      const dn = V3(0, -1, 0); const pz = dn.sub(py.clone().multiplyScalar(dn.dot(py))).normalize().applyMatrix4(R), px = py.clone().cross(pz).normalize();
-      const B = new THREE.Matrix4().makeBasis(px, py, pz);
-      h.hand.quaternion.setFromRotationMatrix(B);
-      h.hand.position.copy(V3(0, 0.06, -0.02).applyMatrix4(B).negate());
-      h.hand.pose({
-        flex: [[L(0.2, 0.75), L(0.25, 1.05), L(0.12, 0.6)], [L(0.22, 0.78), L(0.28, 1.1), L(0.12, 0.6)], [L(0.25, 0.8), L(0.3, 1.1), L(0.14, 0.6)], [L(0.3, 0.85), L(0.32, 1.1), L(0.15, 0.55)]],
-        spread: [L(0.16, 0.08), 0, L(-0.12, -0.05), L(-0.24, -0.12)],
-        thumbTip: V3(L(0.06, 0.012), L(0.075, 0.1), L(0.02, 0.06)), thumbBend: V3(0.3, 0.2, 1),
-      });
-      // arm: shoulder -> elbow -> wrist
-      h.g.updateMatrixWorld(true);
-      const wr = h.hand.localToWorld(V3(0, -0.01, 0)), sh = V3(h.s * 0.19, 1.18, 0.66);
-      const r = RX.anat.ik2(sh, wr, 0.31, 0.27, V3(h.s * 0.7, -1, 0.2));
-      // if the hand goes further than the arm reaches, you lean: the shoulder follows
-      const gap = sh.distanceTo(wr) - 0.575; if (gap > 0) { sh.addScaledVector(wr.clone().sub(sh).normalize(), gap); }
-      const r2 = gap > 0 ? RX.anat.ik2(sh, wr, 0.31, 0.27, V3(h.s * 0.7, -1, 0.2)) : r;
-      const dor = h.hand.localToWorld(V3(0, 0, -1)).sub(h.hand.localToWorld(V3(0, 0, 0))).normalize();
-      h.upper.set(sh, r2.mid, V3(0, 0, -1)); h.sleeve.set(sh.clone().addScaledVector(r2.mid.clone().sub(sh).normalize(), -0.02), sh.clone().lerp(r2.mid, 0.45), V3(0, 0, -1)); h.fore.set(r2.mid, wr, dor);
-      if (h.holds) h.holds.position.copy(h.hand.localToWorld(V3(0, 0.065, 0.016 + BALL_R)));   // in the cupped palm
+      // going for it, the hand turns palm up on the way down (the forearm rolls the thumb outward) and scoops the
+      // ball from underneath; the fingers only close round it at the end
+      const turn = Math.min(1, h.c * 1.8), sm = turn * turn * (3 - 2 * turn), c = Math.max(0, h.c * 2 - 1);
+      const f = V3(0, -0.2, -1).normalize(), th = Math.PI * sm;
+      const n0 = V3(0, -1, 0), nn = n0.clone().applyAxisAngle(f, (h.s < 0 ? 1 : -1) * th);   // palm normal: down -> up through the thumb side
+      const pc = hp.clone().add(V3(0, 0.012 - sm * (0.03 + BALL_R) * 2, 0));                     // palm centre: over the ball, then under it
+      const wrist = pc.clone().addScaledVector(f, -0.065).addScaledVector(nn, -0.012);
+      S.me.reach(h.side, wrist, V3(h.s * 0.9, -0.25 - 0.75 * sm, 0.3));   // waiting, the elbows out to the side so the forearms run level
+      const palm = S.me.hand(h.side, nn, 0.5 + 0.7 * c, 0.3 + 0.3 * c, 1 - sm);   // waiting: fingers forward, wrist nearly straight
+      // caught: the ball is held in the fingers (between the curled fingertips and the thumb), not stuck on the palm
+      if (h.holds) { const t = S.me.tips(h.side); h.holds.position.copy(t.fingers.lerp(t.thumb, 0.5).lerp(palm, 0.35).addScaledVector(nn, BALL_R * 0.5)); }
     });
-    RX.setCam([0, 1.42, 0.62], [0, 1.17, -0.3], 82);   // leaning in over your hands; the trainer's face in view too
+    RX.setCam([0, 1.57 - S.dip, 0.64 - S.dip * 0.25], [S.look.x, S.look.y, S.look.z], S.look.f);
   }
   const isSide = ev => (ev.type === 'dir' && (ev.dir === 'L' || ev.dir === 'R')) || ev.type === 'tap';
   const sideOf = ev => ev.type === 'dir' ? (ev.dir === 'L' ? -1 : 1) : (ev.nx < 0 ? -1 : 1);
@@ -152,7 +163,7 @@ RX.games.push((() => {
         await RX.sleep(1700); continue;
       }
       if (r.miss) { RX.sfx.bad(); RX.msg('MISS', '', '#ff4b4b'); res.push({ text: 'MISS' }); await RX.sleep(1700); continue; }
-      const s = sideOf(r.ev), y0 = ball.userData.y0, homeY = y0 + HOVER;
+      const s = sideOf(r.ev), y0 = ball.userData.y0, homeY = y0 + HOVER;   // where your waiting hand is (see OFF)
       if (s !== side) {
         S.go = { side: s, at: r.cueT + r.rt, stopY: 0.75 };
         RX.sfx.bad(); RX.msg('WRONG HAND', `${(r.rt / 1000).toFixed(3)}s`, '#ff4b4b'); res.push({ text: 'WRONG' });
