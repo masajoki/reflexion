@@ -86,9 +86,21 @@ const G = {}; // shared scenery helpers
     };
     return g;
   };
+  // the same, as one box (w across, h along 'up')
+  G.blk = (w, h, c, p) => {
+    const g = new THREE.Group(); p.add(g); RX.box(w, h, 1, c, 0, 0, 0.5, g);
+    g.set = (a, b, up) => {
+      _sz.subVectors(b, a); const L = _sz.length(); if (L < 1e-6) return g; _sz.multiplyScalar(1 / L);
+      _sx.crossVectors(up, _sz); if (_sx.lengthSq() < 1e-8) _sx.set(1, 0, 0).cross(_sz); _sx.normalize(); _sy.crossVectors(_sz, _sx);
+      g.quaternion.setFromRotationMatrix(_sm.makeBasis(_sx, _sy, _sz)); g.position.copy(a); g.scale.set(1, 1, L); return g;
+    };
+    return g;
+  };
   // Arm cross-sections of an adult man (widths across, depths front-back, metres): upper arm ~10 cm through the biceps
   // (32 cm round), forearm widest just below the elbow (~9 cm) narrowing to a flat wrist ~6 x 4 cm.
   G.UPPER_ARM = [{ u: 0, w: 0.115, h: 0.11 }, { u: 0.18, w: 0.108, h: 0.104 }, { u: 0.5, w: 0.094, h: 0.1, dy: 0.004 }, { u: 0.8, w: 0.086, h: 0.084 }, { u: 1, w: 0.082, h: 0.074 }];
+  // a short (T-shirt) sleeve: loose round the top of the upper arm, open at the end; set it over the first half
+  G.SLEEVE = [{ u: 0, w: 0.14, h: 0.13 }, { u: 0.5, w: 0.135, h: 0.125 }, { u: 1, w: 0.13, h: 0.12 }];
   G.FOREARM = [{ u: 0, w: 0.084, h: 0.078 }, { u: 0.2, w: 0.092, h: 0.08 }, { u: 0.5, w: 0.078, h: 0.062 }, { u: 0.8, w: 0.064, h: 0.046 }, { u: 1, w: 0.06, h: 0.04 }];
   // Hand. Frame: origin at the wrist joint, +y toward the fingers, +z out of the palm, +x toward the thumb (right hand;
   // a left hand is the same mirrored). Joint layout from anatomy: the knuckles (MCP joints) ~9-10 cm from the wrist
@@ -97,12 +109,13 @@ const G = {}; // shared scenery helpers
   // lies ~2 cm past the knuckle). The thumb's base joint (CMC) is at the wrist on the thumb side, NOT at the knuckle line:
   // its metacarpal (~45 mm) leaves the palm there, then two phalanges (~32 and ~26 mm).
   const FING = [   // MCP position (x, y), phalanx lengths, width
-    { x: 0.03, y: 0.094, L: [0.043, 0.025, 0.019], w: 0.02 },
-    { x: 0.009, y: 0.097, L: [0.047, 0.028, 0.02], w: 0.02 },
-    { x: -0.012, y: 0.092, L: [0.044, 0.026, 0.019], w: 0.019 },
-    { x: -0.031, y: 0.082, L: [0.036, 0.021, 0.017], w: 0.017 },
+    { x: 0.03, y: 0.094, L: [0.043, 0.025, 0.019], w: 0.021 },   // widths: at the middle joint, ~2 cm
+    { x: 0.009, y: 0.097, L: [0.047, 0.028, 0.02], w: 0.022 },
+    { x: -0.012, y: 0.092, L: [0.044, 0.026, 0.019], w: 0.0205 },
+    { x: -0.031, y: 0.082, L: [0.036, 0.021, 0.017], w: 0.018 },
   ];
-  const THUMB_CMC = new THREE.Vector3(0.024, 0.02, 0.01), THUMB_L = [0.045, 0.032, 0.026];
+  // (CMC: on the trapezium, past the wrist bones; the last bone includes the pad of the thumb tip)
+  const THUMB_CMC = new THREE.Vector3(0.026, 0.03, 0.012), THUMB_L = [0.046, 0.034, 0.03];
   // two-bone reach: shoulder a, target t, bone lengths l1/l2, elbow pushed toward 'pole'; returns {mid, end}
   G.ik2 = (a, t, l1, l2, pole) => {
     const d = t.clone().sub(a), L = Math.min(d.length(), (l1 + l2) * 0.999), n = d.clone().normalize();
@@ -114,21 +127,24 @@ const G = {}; // shared scenery helpers
     const root = new THREE.Group(); p.add(root);
     const V = (x, y, z) => new THREE.Vector3(x, y, z), DORSAL = V(0, 0, -1);
     // palm: flat, wider at the knuckles; the thenar pad (thumb muscle) bulges on the thumb side of the palm
-    G.seg([{ u: 0, w: 0.058, h: 0.026 }, { u: 0.5, w: 0.08, h: 0.03 }, { u: 0.9, w: 0.086, h: 0.026 }, { u: 1, w: 0.082, h: 0.02 }], c, root).set(V(0, -0.005, 0), V(0, 0.098, 0), DORSAL);
-    G.seg([{ u: 0, w: 0.028, h: 0.022 }, { u: 0.5, w: 0.034, h: 0.03 }, { u: 1, w: 0.026, h: 0.022 }], c, root).set(V(0.014, 0.012, 0.006), V(0.026, 0.06, 0.012), V(0.4, 0, -1).normalize());
-    if (cuff) G.seg([{ u: 0, w: 0.07, h: 0.05 }, { u: 1, w: 0.066, h: 0.046 }], cuff, root).set(V(0, -0.04, 0), V(0, 0.01, 0), DORSAL);   // short glove cuff over the wrist
-    const fingers = FING.map(f => f.L.map((L, k) => G.seg([{ u: 0, w: f.w * (1 - k * 0.07), h: f.w * 0.88 * (1 - k * 0.07) }, { u: 1, w: f.w * (0.93 - k * 0.07), h: f.w * 0.8 * (1 - k * 0.07) }], c, root)));
-    const thumb = THUMB_L.map((L, k) => G.seg([{ u: 0, w: [0.03, 0.022, 0.021][k], h: [0.028, 0.02, 0.018][k] }, { u: 1, w: [0.024, 0.021, 0.018][k], h: [0.022, 0.018, 0.015][k] }], c, root));
+    // built from plain boxes, like the rest of the low-poly figures: palm, heel of the hand, thumb pad, one box per bone
+    G.blk(0.078, 0.028, c, root).set(V(0, -0.014, 0), V(0, 0.098, 0), DORSAL);                // palm, one block from the wrist to the knuckles
+    G.blk(0.03, 0.026, c, root).set(V(0.014, 0.012, 0.006), V(0.026, 0.06, 0.012), V(0.4, 0, -1).normalize());   // thumb pad
+    if (cuff) G.blk(0.07, 0.05, cuff, root).set(V(0, -0.04, 0), V(0, 0.01, 0), DORSAL);      // short glove cuff over the wrist
+    // phalanges: each box runs a little into its neighbours so a bent joint stays filled
+    const fingers = FING.map(f => f.L.map((L, k) => G.blk(f.w * (1 - k * 0.06), f.w * 0.86 * (1 - k * 0.06), c, root)));
+    const thumb = THUMB_L.map((L, k) => G.blk([0.026, 0.022, 0.02][k], [0.024, 0.019, 0.017][k], c, root));
     const pts = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
     // pose: per finger [MCP, PIP, DIP] flexion (radians, toward the palm) and spread; thumb: where its tip goes and
     // which way its joints bend (FABRIK chain from the CMC joint, so the joints stay where a thumb's are)
-    root.pose = ({ flex, spread = [0.1, 0, -0.08, -0.16], thumbTip, thumbBend = V(-0.3, 0.2, 1) }) => {
+    root.pose = ({ flex, spread = [0.1, 0, -0.08, -0.16], thumbTip, thumbBend = V(-0.3, 0.2, 1), thumbNail = V(0.5, 0, -1) }) => {
       FING.forEach((f, i) => {
         let a = 0; const sp = spread[i], q = V(f.x, f.y, 0);
         for (let k = 0; k < 3; k++) {
           a += flex[i][k];
-          const d = V(Math.sin(sp) * Math.cos(a), Math.cos(sp) * Math.cos(a), Math.sin(a)), dor = V(0, -Math.sin(a), -Math.cos(a));
-          const e = q.clone().addScaledVector(d, f.L[k]); fingers[i][k].set(q, e, dor); q.copy(e);
+          const d = V(Math.sin(sp) * Math.cos(a), Math.cos(sp) * Math.cos(a), Math.sin(a)), dor = V(0, Math.sin(a), -Math.cos(a));
+          const e = q.clone().addScaledVector(d, f.L[k]), ov = f.w * 0.3;
+          fingers[i][k].set(q.clone().addScaledVector(d, -ov), k < 2 ? e.clone().addScaledVector(d, ov) : e, dor); q.copy(e);
         }
       });
       // thumb: start bent toward thumbBend, then FABRIK to the tip target (root fixed at the CMC joint)
@@ -143,7 +159,7 @@ const G = {}; // shared scenery helpers
         for (let k = 1; k <= n; k++) { const d = pts[k].clone().sub(pts[k - 1]).normalize(); pts[k].copy(pts[k - 1]).addScaledVector(d, THUMB_L[k - 1]); }
       }
       // the thumbnail faces away from the palm and a little toward the thumb side
-      for (let k = 0; k < n; k++) thumb[k].set(pts[k], pts[k + 1], V(0.5, 0, -1).normalize());
+      for (let k = 0; k < n; k++) { const d = pts[k + 1].clone().sub(pts[k]).normalize(), ov = k ? 0.008 : 0; thumb[k].set(pts[k].clone().addScaledVector(d, -ov), pts[k + 1].clone().addScaledVector(d, k < n - 1 ? 0.006 : 0), thumbNail.clone().normalize()); }
       return root;
     };
     return root;

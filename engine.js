@@ -124,8 +124,17 @@ const RX = (() => {
     const spine = group(0, 0.08, 0, hips);
     box(0.38, 0.56, 0.22, C.shirt, 0, 0.28, 0, spine);
     const neck = group(0, 0.6, 0, spine);
+    box(0.11, 0.1, 0.11, C.skin, 0, 0.0, -0.01, neck);                       // neck, from the shoulders up into the head
     const head = box(0.2, 0.24, 0.22, C.skin, 0, 0.13, 0, neck);
-    box(0.22, 0.08, 0.24, C.hair, 0, 0.26, -0.01, neck);
+    box(0.22, 0.08, 0.24, C.hair, 0, 0.26, -0.01, neck);                       // hair: top, back, over the ears
+    const hc = C.cap ?? C.hair;   // a swim cap covers the hair at the back and sides too
+    box(0.22, 0.16, 0.04, hc, 0, 0.19, -0.105, neck);
+    for (const s of [-1, 1]) box(0.025, 0.07, 0.17, hc, s * 0.105, 0.22, -0.025, neck);
+    if (C.face !== false) {   // face: brows, eyes, nose, mouth (on +z, the way the figure faces)
+      for (const s of [-1, 1]) { box(0.045, 0.012, 0.012, C.hair, s * 0.045, 0.185, 0.11, neck); box(0.03, 0.022, 0.01, 0x1a1410, s * 0.045, 0.155, 0.11, neck); }
+      box(0.03, 0.045, 0.03, C.skin, 0, 0.115, 0.115, neck);
+      box(0.06, 0.012, 0.01, 0x7a3a30, 0, 0.06, 0.11, neck);
+    }
     if (C.hat) { box(0.42, 0.03, 0.42, C.hat, 0, 0.27, 0, neck); box(0.24, 0.14, 0.24, C.hat, 0, 0.34, 0, neck); }
     if (C.cap) box(0.24, 0.1, 0.26, C.cap, 0, 0.27, 0, neck);
     if (C.goggles) box(0.22, 0.05, 0.04, C.goggles, 0, 0.15, 0.11, neck);
@@ -144,7 +153,8 @@ const RX = (() => {
     const armA = x => {
       const A = RX.anat, sx = Math.sign(x), down = C.palms === 'down';
       const a = group(x, 0.52, 0, spine), b = group(0, -0.3, 0, a), end = group(0, -0.27, 0, b);
-      A.seg(A.UPPER_ARM, C.arms ?? C.shirt, a).set(V(0, 0.02, 0), V(0, -0.3, 0), V(0, 0, 1));
+      if (C.arms) A.seg(A.UPPER_ARM, C.arms, a).set(V(0, 0.02, 0), V(0, -0.3, 0), V(0, 0, 1));   // long sleeves
+      else { A.seg(A.UPPER_ARM, C.skin, a).set(V(0, 0.02, 0), V(0, -0.3, 0), V(0, 0, 1)); A.seg(A.SLEEVE, C.shirt, a).set(V(0, 0.04, 0), V(0, -0.13, 0), V(0, 0, 1)); }
       A.seg(A.FOREARM, C.skin, b).set(V(0, 0, 0), V(0, -0.27, 0), down ? V(0, 0, 1) : V(sx, 0, 0));
       // the hand model is a right hand; the arm at +x (this figure faces +z) is its left, so that one is mirrored
       const hg = new THREE.Group(); hg.matrixAutoUpdate = false; end.add(hg);
@@ -183,9 +193,12 @@ const RX = (() => {
 
   // ---------- sound ----------
   let ac = null, master = null;
+  // SOUND ON/OFF (menu): everything goes through 'master', so off is just silence there
+  let soundOn = localStorage.getItem('rx_sound') !== 'off';
+  function setSound(on) { soundOn = on; localStorage.setItem('rx_sound', on ? 'on' : 'off'); if (master) master.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.02); }
   function audio() {
     try {
-      if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = 0.55; master.connect(ac.destination); }
+      if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = soundOn ? 0.55 : 0; master.connect(ac.destination); }
       if (ac.state === 'suspended') ac.resume();
     } catch (e) { ac = null; }
     return ac;
@@ -392,6 +405,7 @@ const RX = (() => {
     now, sleep, inputWithin, waitInput, showCue, reaction, abortAll, guard, ABORT, isPress, tapDir,
     set onInput(f) { onInput = f; }, set update(f) { update = f; },
     clamp, rnd, lerp, ease, pts, ms, log,
+    setSound, get soundOn() { return soundOn; }, get out() { audio(); return master; },
     games: [],
   };
 })();

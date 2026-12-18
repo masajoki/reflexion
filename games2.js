@@ -369,28 +369,39 @@ RX.games.push((() => {
     RX.newScene({ skyTop: 0x2b3448, skyHz: 0x3a4560, fog: false, hemi: 0.9, sun: 0.7, sunPos: [3, 6, 8] });
     box(4, 3, 0.1, 0x3a5f8f, 0, 0.6, -0.6);                             // wall
     for (let i = 0; i < 8; i++) box(0.02, 3, 0.11, 0x335582, -1.75 + i * 0.5, 0.6, -0.6);
-    box(4, 0.06, 1.4, 0x8b5e3c, 0, -0.33, 0);                          // table
-    RX.sign(['RULER DROP', '100 cm'], 0.4, 0.15, { bg: '#3a5f8f', fg: '#ffd23f', w: 200, h: 72 }).position.set(0.32, 0.2, -0.54);
+    RX.sign(['RULER DROP', '100 cm'], 0.4, 0.15, { bg: '#3a5f8f', fg: '#ffd23f', w: 200, h: 72 }).position.set(-0.3, 0.33, -0.54);
     S.ruler = group(0, 0, 0);
     box(0.04, LEN, 0.004, new THREE.MeshPhongMaterial({ map: rulerTex(), flatShading: true, shininess: 30 }), 0, LEN / 2, 0, S.ruler);
-    // dropper hand (top)
+    // dropper: only his pinch at the top of the ruler is ever near the view; kept as an empty mover
     S.top = group(0, HAND_Y + LEN - 0.03, 0);
-    box(0.09, 0.06, 0.07, 0xe0ac80, -0.035, 0.0, 0, S.top);
-    box(0.05, 0.12, 0.05, 0xe0ac80, -0.07, 0.07, 0, S.top);
-    box(0.08, 0.1, 0.08, 0x2f7fd6, -0.08, 0.15, 0, S.top);
-    // your hand (bottom): thumb in front, fingers behind
-    S.hand = group(0, HAND_Y, 0);
-    S.thumb = box(0.024, 0.022, 0.034, 0xe0ac80, -0.012, 0.008, 0.035, S.hand); box(0.01, 0.004, 0.014, 0xf2d4c4, -0.012, 0.02, 0.04, S.hand);
-    S.fing = group(0, 0, -0.035, S.hand);
-    for (let i = 0; i < 4; i++) box(0.018, 0.022, 0.026, 0xe0ac80, -0.028 + i * 0.019, 0.014 - i * 0.012, 0, S.fing);
-    box(0.008, 0.004, 0.02, 0xf2d4c4, -0.028, 0.026, 0.004, S.fing);
-    box(0.09, 0.08, 0.06, 0xe0ac80, 0.06, -0.03, 0, S.hand);
-    box(0.08, 0.2, 0.07, 0xd62828, 0.09, -0.16, 0, S.hand);
-    S.mark = box(0.06, 0.003, 0.012, RX.basic(0xff2020), 0, 0, 0.004, S.hand); S.mark.visible = false;
+    // your hand, as in the standard test: forearm level from the right, back of the hand up, thumb on your side and
+    // the index finger curled; the ruler hangs between the PAD of the thumb and the TIP of the index finger (people
+    // catch with the fingertips, not the base of the fingers). The other fingers curl under, behind the ruler.
+    // Hand frame (RX.anat.hand): +x thumb side = toward you, +y fingers = toward the ruler (-x), +z palm = down.
+    const A = RX.anat, V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const hg = new THREE.Group(); hg.matrixAutoUpdate = false; RX.scene.add(hg);
+    // wrist: the index fingertip (hand y 0.11, 6.4 cm below the back of the hand) at the ruler's zero, just behind it
+    const W = V(0.117, HAND_Y + 0.064, -0.048);
+    S.hand = A.hand(0xe0ac80, hg);
+    S.pose = c => {
+      hg.matrix.makeBasis(V(0, 0, 1), V(-1, 0, 0), V(0, -1, 0)).setPosition(W.clone().add(V(0, 0, 0.002 * c)));   // the hand comes in to meet it
+      return S.hand.pose({
+        flex: [[0.8, 1.0, 0.4], [0.9, 1.1, 0.4], [1.0, 1.1, 0.4], [1.1, 1.1, 0.4]],
+        spread: [0.05, 0, -0.06, -0.14],
+        // thumb opposed: its pad faces the index fingertip across the ruler, nail toward you; it closes on the catch
+        thumbTip: V(0.075 - 0.02 * c, 0.112, 0.062), thumbBend: V(0.4, 0.2, 1), thumbNail: V(1, 0, -0.3),
+      });
+    };
+    S.pose(0);
+    // elbow bent: the upper arm comes back toward you, out of the bottom right of the view
+    const el = V(0.37, HAND_Y + 0.045, -0.03), sh = V(0.52, HAND_Y + 0.25, 0.3);
+    A.seg(A.FOREARM, 0xe0ac80, RX.scene).set(el, W, V(0, 1, 0));
+    A.seg(A.UPPER_ARM, 0xd62828, RX.scene).set(sh, el, V(0, 1, 0));
+    S.mark = box(0.05, 0.003, 0.012, RX.basic(0xff2020), 0, 0, 0.004); S.mark.visible = false;
     S.t = 0; S.running = false; reset(0);
-    RX.setCam([0.16, 0.62, 2.0], [0, 0.6, 0], 40);
+    RX.setCam([0.08, HAND_Y + 0.13, 0.62], [0.08, HAND_Y + 0.09, 0], 40);   // close on your hand: the top of the ruler is out of view
   }
-  function reset() { S.d = 0; S.falling = false; S.caught = null; S.ruler.position.y = HAND_Y; S.top.position.x = 0; S.thumb.position.z = 0.035; S.fing.position.z = -0.035; S.mark.visible = false; }
+  function reset() { S.d = 0; S.falling = false; S.caught = null; S.ruler.position.y = HAND_Y; S.top.position.x = 0; S.pose(0); S.mark.visible = false; }
   function update(dt) {
     S.t += dt;
     if (S.falling) {
@@ -412,9 +423,9 @@ RX.games.push((() => {
       const d = r.miss ? 9 : 0.5 * 9.8 * Math.pow(r.rt / 1000, 2);
       if (d > LEN - 0.01) {
         S.caught = null; RX.sfx.bad(); RX.msg(r.miss ? 'NO REACTION' : 'MISS', '', '#ff4b4b'); res.push({ text: r.miss ? 'NO REACTION' : 'MISS', missed: true });
-        S.thumb.position.z = 0.006; S.fing.position.z = -0.006;
+        S.pose(1);
       } else {
-        S.caught = d; S.thumb.position.z = 0.0045; S.fing.position.z = -0.0045; RX.sfx.hit();
+        S.caught = d; S.pose(1); RX.sfx.hit();
         const cm = d * 100;
         RX.msg(`${cm.toFixed(1)} cm`, `${(r.rt / 1000).toFixed(3)}s`);
         res.push({ cm, rt: r.rt });
@@ -1046,16 +1057,17 @@ RX.games.push((() => {
     crowd && crowd.set(0.2); setTimeout(() => crowd && crowd.set(0.06), 900);
   }
 
+  const DOWN_AT = 10;   // hits you can take before you go down
   async function run() {
     const crowd = RX.crowdLoop(0.06);
     S.hits = 0; S.ko = null; S.win = 0; S.punches = [];
     let n = 0, dodges = 0, round = 1, base = 1, fastest = null, lv = 0;   // lv: clean slips so far (speed only rises with them)
     const rts = [];
-    const label = () => { RX.trialLabel(`ROUND ${round}`); RX.hud(`SLIPPED ${dodges}<br>HITS ${S.hits}/3`); };
+    const label = () => { RX.trialLabel(`ROUND ${round}`); RX.hud(`SLIPPED ${dodges}<br>HITS ${S.hits}/${DOWN_AT}`); };
     label(); RX.hint('SLIP TOWARD THE PUNCHING HAND');
     const NUM = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
     RX.msg('ROUND 1'); RX.say('ROUND ONE'); await RX.sleep(900); bell(1); RX.msg('BOX!'); RX.say('BOX'); await RX.sleep(700); RX.msg('');
-    while (S.hits < 3) {
+    while (S.hits < DOWN_AT) {
       n++;
       if (n > 1 && (n - 1) % 8 === 0) {
         round++; bell(1); RX.msg(`END OF ROUND ${round - 1}`); await RX.sleep(1600);
@@ -1110,8 +1122,8 @@ RX.games.push((() => {
       }
       if (S.hits === hits0) { base *= 0.97; lv++; }   // faster only after a clean slip
       label();
-      await RX.sleep(S.hits >= 3 ? 250 : 650);
-      if (S.hits < 3) RX.msg('');
+      await RX.sleep(S.hits >= DOWN_AT ? 250 : 650);
+      if (S.hits < DOWN_AT) RX.msg('');
     }
     // knockdown: you go down, he walks away to the neutral corner
     S.ko = RX.now(); RX.hint(''); RX.msg('DOWN!', '', '#ff4b4b'); RX.say('DOWN'); crowd && crowd.set(0.26);
@@ -1122,7 +1134,7 @@ RX.games.push((() => {
     RX.stopLoops(); RX.hud('');
     const avg = rts.length ? rts.reduce((a, b) => a + b, 0) / rts.length : 0;
     return {
-      big: `${dodges}`, label: 'PUNCHES SLIPPED', points: RX.pts(dodges, 28, 2),
+      big: `${dodges}`, label: 'PUNCHES SLIPPED', points: RX.pts(dodges, 60, 4),
       lines: [`AVG SLIP ${avg ? (avg / 1000).toFixed(3) + 's' : '---'}   FASTEST ${fastest ? fastest + ' MS' : '---'}`, `K.O. IN ROUND ${round}`],
     };
   }

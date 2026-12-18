@@ -115,6 +115,8 @@
     }).join('');
     btn($('decaBtn'), `ALL ${NG} IN A ROW`, true);
     $('decaBest').innerHTML = best[ALL] ? T(`BEST TOTAL ${best[ALL].points}`, { color: C.hot }) : '';
+    const sLabel = () => btn($('soundBtn'), RX.soundOn ? 'SOUND ON' : 'SOUND OFF');
+    sLabel(); $('soundBtn').onclick = () => { RX.setSound(!RX.soundOn); RX.audio(); sLabel(); };
     btn($('resetAll'), 'RESET ALL RECORDS'); $('resetAll').onclick = () => { RX.audio(); renderConfirm(); };
     redraw = renderMenu;
   }
@@ -220,7 +222,7 @@
     hudOn(false);
     renderResult(i, res, prev, nb);
     setTimeout(() => { const b = $('rBtns').firstChild; b && b.focus({ preventScroll: true }); }, 30);
-    RX.sfx.good();
+    RX.jingle(nb || res.points >= 500 ? g.id : 'over');
   }
 
   function showDeca() {
@@ -231,6 +233,7 @@
       deca.saved = true; deca.prev = best[ALL]; deca.nb = !deca.prev || total > deca.prev.points;
       if (deca.nb) { best[ALL] = { points: total, big: String(total) }; save(); }
       record(ALL, { big: String(total) });
+      RX.jingle('all');
     }
     const st = stats(ALL);
     $('dTitle').innerHTML = T(`ALL ${NG} RESULTS`, { size: 2.5, color: C.white, width: w })

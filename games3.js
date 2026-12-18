@@ -48,15 +48,16 @@ RX.games.push((() => {
     S.my = [-1, 1].map(s => {
       const g = group(0, 0, 0); g.scale.x = s;                             // mirror frame for the left hand
       const hand = A.hand(SKIN, g);
-      const upper = A.seg(A.UPPER_ARM.map(q => ({ ...q, w: q.w * 0.92, h: q.h * 0.92 })), 0x1b6f6a, RX.scene);   // T-shirt sleeve over the upper arm
+      const upper = A.seg(A.UPPER_ARM, SKIN, RX.scene), sleeve = A.seg(A.SLEEVE, 0x1b6f6a, RX.scene);   // bare arm, T-shirt sleeve over its top half
       const fore = A.seg(A.FOREARM, SKIN, RX.scene);
-      return { g, hand, upper, fore, s, c: 0 };
+      return { g, hand, upper, sleeve, fore, s, c: 0 };
     });
     S.t = 0; reset(0);
   }
   function reset(k = 0) {
     S.k = k; S.go = null; S.flick = 0;
     S.balls.forEach(b => { b.userData = { held: true, caught: false }; });
+    if (S.my) S.my.forEach(h => { h.holds = null; });
   }
   function handPos(side) {                     // trainer's hand holding the ball on screen side (-1 left, +1 right)
     const el = side < 0 ? S.tr.J.lEl : S.tr.J.rEl;
@@ -96,15 +97,20 @@ RX.games.push((() => {
       if (go && go.side === h.s && n > go.at) {
         const y = home.y - VH * (n - go.at) / 1000;
         hp.y = Math.max(go.stopY, y);
-        if (go.ball && hp.y <= go.stopY + 1e-6) { go.ball.userData.caught = true; go.ball.position.set(hp.x, hp.y - 0.05, hp.z - 0.005); if (!go.got) { go.got = true; RX.sfx.hit(); } }
+        if (go.ball && hp.y <= go.stopY + 1e-6) { go.ball.userData.caught = true; h.holds = go.ball; if (!go.got) { go.got = true; RX.sfx.hit(); } }
       }
       // the hand closes round the ball as it gets there; open and relaxed while it hovers
       const closing = go && go.side === h.s && n > go.at ? Math.min(1, (home.y - hp.y) / Math.max(0.05, home.y - go.stopY)) : 0;
       h.c += (closing - h.c) * 0.35;
-      const c = h.c, L = (a, b) => a + (b - a) * c;
-      // palm down, fingers toward the trainer and tipped down a little; the palm centre (6 cm from the wrist) over the ball
-      h.g.position.copy(hp).add(V3(0, 0.012, 0));
-      const pz = V3(0, -1, 0.15).normalize(), py = V3(0, -0.15, -1).normalize(), px = py.clone().cross(pz).normalize();
+      // going for it, the hand turns palm up on the way down (thumb outward) and scoops the ball from underneath;
+      // the fingers only close round it at the end
+      const turn = Math.min(1, h.c * 1.8), sm = turn * turn * (3 - 2 * turn), c = Math.max(0, h.c * 2 - 1), L = (a, b) => a + (b - a) * c;
+      // the palm centre (6 cm from the wrist) over the ball while it hovers; under the ball once it's turned
+      h.g.position.copy(hp).add(V3(0, 0.012 - sm * (0.062 + 0.035 + BALL_R), 0));
+      // the hand carries on the line of the forearm (wrist straight, as a hand held out over something does), palm down
+      const fwd = h.g.position.clone().sub(V3(h.s * 0.24, 1.05, 0.5)).normalize(); fwd.x *= h.s;   // roughly elbow -> hand (in the mirrored frame for the left)
+      const py = fwd.lerp(V3(0, -0.15, -1).normalize(), 0.25).normalize(), R = new THREE.Matrix4().makeRotationAxis(py, Math.PI * 0.95 * sm);
+      const dn = V3(0, -1, 0); const pz = dn.sub(py.clone().multiplyScalar(dn.dot(py))).normalize().applyMatrix4(R), px = py.clone().cross(pz).normalize();
       const B = new THREE.Matrix4().makeBasis(px, py, pz);
       h.hand.quaternion.setFromRotationMatrix(B);
       h.hand.position.copy(V3(0, 0.06, -0.02).applyMatrix4(B).negate());
@@ -121,9 +127,10 @@ RX.games.push((() => {
       const gap = sh.distanceTo(wr) - 0.575; if (gap > 0) { sh.addScaledVector(wr.clone().sub(sh).normalize(), gap); }
       const r2 = gap > 0 ? RX.anat.ik2(sh, wr, 0.31, 0.27, V3(h.s * 0.7, -1, 0.2)) : r;
       const dor = h.hand.localToWorld(V3(0, 0, -1)).sub(h.hand.localToWorld(V3(0, 0, 0))).normalize();
-      h.upper.set(sh, r2.mid, V3(0, 0, -1)); h.fore.set(r2.mid, wr, dor);
+      h.upper.set(sh, r2.mid, V3(0, 0, -1)); h.sleeve.set(sh.clone().addScaledVector(r2.mid.clone().sub(sh).normalize(), -0.02), sh.clone().lerp(r2.mid, 0.45), V3(0, 0, -1)); h.fore.set(r2.mid, wr, dor);
+      if (h.holds) h.holds.position.copy(h.hand.localToWorld(V3(0, 0.065, 0.016 + BALL_R)));   // in the cupped palm
     });
-    RX.setCam([0, 1.42, 0.62], [0, 0.8, -0.3], 75);   // leaning in over your hands
+    RX.setCam([0, 1.42, 0.62], [0, 1.17, -0.3], 82);   // leaning in over your hands; the trainer's face in view too
   }
   const isSide = ev => (ev.type === 'dir' && (ev.dir === 'L' || ev.dir === 'R')) || ev.type === 'tap';
   const sideOf = ev => ev.type === 'dir' ? (ev.dir === 'L' ? -1 : 1) : (ev.nx < 0 ? -1 : 1);
@@ -282,13 +289,13 @@ RX.games.push((() => {
       if (!c) { g.visible = false; S.sleeves[i].visible = false; return; }
       g.visible = true; S.sleeves[i].visible = true;
       const tt = Math.min(1, (n - c.t) / CLAP), e = 1 - (1 - tt) * (1 - tt), cl = Math.min(1, Math.max(0, (n - c.closeAt) / 45));
-      const to = c.at.clone().add(V3(s * (0.019 + (1 - cl) * 0.09), 0, 0));
+      const to = c.at.clone().add(V3(s * (0.019 + (1 - cl) * (0.09 + (c.wide || 0))), 0, 0));
       g.position.copy(V3(s * 0.3, 0.45, 1.2)).lerp(to, e);
       g.lookAt(g.position.clone().add(c.dir));
       const w = g.position.clone().add(V3(0, -0.03, 0.02)); rodTo(S.sleeves[i], w.clone().add(V3(s * 0.04, -0.13, 0.07)), w);
     });
     const hit = S.hit ? Math.max(0, 1 - (n - S.hit) / 500) : 0;
-    RX.setCam([EYE.x + Math.sin(n * 0.09) * 0.03 * hit, EYE.y - 0.06 * hit, EYE.z], [0, 1.2 - 0.2 * hit, 0], 70);
+    RX.setCam([EYE.x + Math.sin(n * 0.09) * 0.05 * hit, EYE.y - 0.14 * hit, EYE.z + 0.05 * hit], [0, 1.2 - 0.45 * hit, 0], 70);   // struck: your head snaps down
   }
   // where along the blade your palms meet it, at cut progress u
   function grabPoint(u) {
@@ -310,7 +317,8 @@ RX.games.push((() => {
       if (r.early) {
         // clapped at nothing: he cuts straight away
         const g = grabPoint(ug), n0 = RX.now(); S.clap = { t: n0, at: GRAB.clone(), dir: g.dir, closeAt: n0 + CLAP }; RX.noise(0.05, 0.6, 2400, 'highpass');
-        await RX.sleep(350); S.cut = { t: RX.now(), T: 520 }; RX.noise(0.2, 0.35, 1600, 'bandpass');
+        await RX.sleep(300); S.clap = null;   // hands drop back down, then he cuts
+        await RX.sleep(50); S.cut = { t: RX.now(), T: 520 }; RX.noise(0.2, 0.35, 1600, 'bandpass');
         await RX.sleep(520); S.hit = RX.now(); RX.sfx.thud(); RX.flash(0.7, 2000, '#c40000');
         RX.msg('TOO SOON', '', '#ff4b4b'); res.push({ text: 'FOUL' }); await RX.sleep(1800); continue;
       }
@@ -322,9 +330,12 @@ RX.games.push((() => {
         S.stop = ug; RX.noise(0.06, 0.9, 2600, 'highpass'); RX.sfx.hit();
         RX.msg((r.rt / 1000).toFixed(3) + 's', 'CAUGHT'); res.push({ rt: r.rt, ok: true }); lv++;
       } else {
-        if (!r.miss) S.clap = { t: RX.now(), at: g.at.clone().add(V3(0, -0.12, 0.06)), dir: g.dir, closeAt: RX.now() + CLAP };
+        // too late: your hands come up still open, the blade drops between them onto your head, and only then
+        // do they slap shut, on nothing
+        if (!r.miss) S.clap = { t: RX.now(), at: g.at.clone().add(V3(0, -0.04, 0.05)), dir: g.dir, closeAt: Infinity, wide: 0.07 };
         const left = S.cut.t + T - RX.now(); if (left > 0) await RX.sleep(left);
-        S.hit = RX.now(); RX.sfx.thud(); RX.flash(0.7, 2000, '#c40000');
+        S.hit = RX.now(); RX.noise(0.09, 0.9, 900, 'lowpass'); RX.sfx.thud(); RX.flash(0.7, 2000, '#c40000');
+        if (S.clap) S.clap.closeAt = RX.now() + 140;
         RX.msg('STRUCK', r.miss ? '' : `${(r.rt / 1000).toFixed(3)}s`, '#ff4b4b'); res.push({ text: r.miss ? 'MISS' : 'LATE' });
       }
       await RX.sleep(2000);
