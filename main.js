@@ -180,6 +180,7 @@
         + `<span class="be">${b ? T('BEST ' + b.big, { color: C.hot, width: tw }) : ''}</span></button>`;
     }).join('');
     btn($('decaBtn'), `ALL ${NG} IN A ROW`, true);
+    $('credit').innerHTML = T('3D PEOPLE: QUATERNIUS (CC0, POLY.PIZZA)', { color: C.dim, width: gw });
     $('decaBest').innerHTML = best[ALL] ? T(`BEST TOTAL ${best[ALL].points}`, { color: C.hot }) : '';
     const sLabel = () => btn($('soundBtn'), RX.soundOn ? 'SOUND ON' : 'SOUND OFF');
     sLabel(); $('soundBtn').onclick = () => { RX.setSound(!RX.soundOn); RX.audio(); sLabel(); };
