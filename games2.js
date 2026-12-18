@@ -386,39 +386,96 @@ RX.games.push((() => {
     const me = RX.man('woman', { White: 0x2d4f78 }, { sleeve: { bones: /^(Shoulder|UpperArm|LowerArm)\./, color: 0x2d4f78, hide: /^(Shoulder|UpperArm|Torso|Chest|Neck)\./ }, inflate: 0.01 });
     RX.scene.add(me.root); S.me = me;
     for (const k of Object.keys(me.mats)) if (k !== 'Skin' && k !== 'Sleeve') me.mats[k].visible = false;
-    for (const k of ['Skin', 'Sleeve']) { const m = me.mats[k]; m.userData.lit = 0.18; m.emissive.copy(m.color).multiplyScalar(0.18); }   // this room is brightly lit
+    // living skin, not a corpse: a warm skin tone (from the player's photos), smooth shading so the low-poly facets
+    // don't read as bones, and a shadow side that stays warm
+    me.mats.Skin.color.setHex(0xe8a882); me.mats.Skin.flatShading = false; me.mats.Skin.needsUpdate = true;
+    for (const k of ['Skin', 'Sleeve']) { const m = me.mats[k]; m.userData.lit = 0.42; m.emissive.copy(m.color).multiplyScalar(0.42); }
+    me.mats.Skin.emissive.setHex(0x8a3a24).multiplyScalar(0.5);                // warm, reddish in the shade
     me.bone.Neck.scale.setScalar(0.001); me.bone['Shoulder.L'].scale.setScalar(0.001);     // the left arm isn't in this test
     me.root.rotation.y = Math.PI; me.root.updateMatrixWorld(true);
     // stand her so the right shoulder is behind and to the right of the hand, below the eye (forearm level)
     const SH = V(0.5, HAND_Y + 0.2, 0.16);
     me.root.position.add(SH.clone().sub(me.at('UpperArm.R'))); me.root.updateMatrixWorld(true);
-    // forefinger behind the ruler, thumb in front (toward you), each ~5 mm off it when open, closing on the catch;
-    // the tips sit just under the zero mark so the top of the fingers is at zero
-    const POLE = V(0.8, -0.6, 0.2), Y0 = HAND_Y - 0.006;
-    let wr = V(0.14, HAND_Y + 0.02, 0.0);
-    // curl fingers toward the palm about one fixed axis per finger (across the knuckle), so every joint keeps bending
-    const PALM = V(0, -0.15, 1).normalize();                              // right hand, thumb up: the palm faces you
-    let palm = PALM.clone();                                               // the palm's direction after the wrist bends back
-    const fingerCurl = (names, a, w = [0.4, 0.35, 0.25]) => {
-      for (const f of names) {
-        const q = new THREE.Quaternion(); me.bone[f + '2.R'].getWorldQuaternion(q);
-        const ax = new THREE.Vector3().crossVectors(V(0, 1, 0).applyQuaternion(q), palm).normalize();
-        [f + '2', f + '3', f + '4'].forEach((b, i) => me.turn(b + '.R', ax, a * w[i]));
+    // the pose follows anatomy, not guesses. Fingers bend only about their own hinge axes (across the finger, in the
+    // palm's plane) within the normal active range (index ~80 deg MCP, ~104 PIP, ~68 DIP; PMC4372184), the end joint
+    // following the middle one at ~0.7 (DIP:PIP 0.69, J Orthop Surg Res 2008). The shape is the player's own hand
+    // in photos of this grip: palm toward you, fingers together and almost straight, a little more bent toward the
+    // little finger; the thumb in front with its nail toward you, along the forefinger when open, its pad pressing
+    // the ruler onto the middle finger on the catch. Only the thumb moves on the catch.
+    const DEG = Math.PI / 180, POLE = V(0.8, -0.6, 0.2);
+    const PALM = V(0, -0.15, 1).normalize();                              // the palm faces you, tipped a little down
+    const ROM = { mcp: 80 * DEG, pip: 100 * DEG, thumbMcp: 50 * DEG, thumbIp: 75 * DEG };
+    const FLEX = { Index: [5, 8], Middle: [7, 10], Ring: [9, 12], Pinky: [11, 14] };   // MCP, PIP in degrees
+    const FINGERS = Object.keys(FLEX);
+    const TH = ['Thumb1.R', 'Thumb2.R', 'Thumb3.R'];
+    const REST = new Map(TH.map(n => [n, me.bone[n].quaternion.clone()]));
+    const fingers = (grip = {}) => {           // grip: per finger 0..1, the extra bend that closes the hand on the catch
+      const n = PALM;                                                      // after hand(): the palm faces PALM
+      const mid = me.at('Middle3.R').sub(me.at('Middle2.R')).normalize();
+      for (const f of FINGERS) {
+        // fingers together: each swings in the palm's plane toward the middle finger's line (at most 15 deg)
+        if (f !== 'Middle') {
+          const d = me.at(f + '3.R').sub(me.at(f + '2.R')).normalize(), c = new THREE.Vector3().crossVectors(d, mid);
+          let a = Math.atan2(c.dot(n), d.dot(mid));                      // to parallel...
+          // ...then the tip in toward the middle finger, as fingers held together close up: tips ~70% of the knuckles' spacing
+          const off = me.at(f + '2.R').sub(me.at('Middle2.R')), side = new THREE.Vector3().crossVectors(n, mid).normalize(), len = me.at(f + '4.R_end').distanceTo(me.at(f + '2.R'));
+          a += -Math.sign(off.dot(side)) * Math.atan2(0.3 * Math.abs(off.dot(side)), len) * Math.sign(new THREE.Vector3().crossVectors(mid, side).dot(n) || 1);
+          me.turn(f + '2.R', n, Math.max(-15 * DEG, Math.min(15 * DEG, a)));
+        }
+        // flexion about the finger's hinge axis, the same for its three joints
+        const d0 = me.at(f + '3.R').sub(me.at(f + '2.R')).normalize(), ax = new THREE.Vector3().crossVectors(d0, n).normalize();
+        const k = grip[f] || 0, mcp = Math.min(ROM.mcp, (FLEX[f][0] + 30 * k) * DEG), pip = Math.min(ROM.pip, (FLEX[f][1] + 50 * k) * DEG);
+        me.turn(f + '2.R', ax, mcp); me.turn(f + '3.R', ax, pip); me.turn(f + '4.R', ax, 0.7 * pip);
       }
     };
-    S.pose = c => {
-      const gap = 0.007 - 0.0045 * c, IDX = V(-0.006, Y0, -0.002 - gap - 0.007), TH = V(-0.006, Y0 + 0.004, 0.002 + gap + 0.006);   // the forefinger's middle joint behind the ruler, the thumb tip in front (pads ~6-7 mm in)
-      for (let it = 0; it < 6; it++) {
-        me.reach('R', wr, POLE);
-        me.hand('R', PALM, 0, 0, 1);
-        // the ruler is thin: forefinger and middle finger only lightly bent behind it, the thumb's pad presses it onto them
-        fingerCurl(['Index'], 0.7 + 0.2 * c); fingerCurl(['Middle'], 0.9 + 0.2 * c);
-        fingerCurl(['Ring'], 1.3); fingerCurl(['Pinky'], 1.6);
-        me.aim('Thumb1.R', TH); me.aim('Thumb2.R', TH); me.aim('Thumb3.R', TH);   // thumb pointing at the ruler's near face
-        wr.add(IDX.clone().sub(me.at('Index3.R')));
-      }
-      return me;
+    const pad = () => me.at('Thumb3.R').lerp(me.at('Thumb3.R_end'), 0.55);
+    // the thumb: its metacarpal aimed (CMC), then MCP and IP flexed together toward the ruler (palmar side)
+    const thumb = (yaw, pitch, f) => {
+      for (const nm of TH) { me.bone[nm].quaternion.copy(REST.get(nm)); me.bone[nm].updateMatrixWorld(true); }
+      const b = me.at('Thumb1.R'), dir = V(-Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw));
+      me.aim('Thumb1.R', b.clone().add(dir));
+      me.aim('Thumb2.R', me.at('Thumb2.R').add(dir)); me.aim('Thumb3.R', me.at('Thumb3.R').add(dir));   // straight from there
+      const ax = new THREE.Vector3().crossVectors(dir, V(0, 0, -1)).normalize();
+      me.turn('Thumb2.R', ax, f * ROM.thumbMcp); me.turn('Thumb3.R', ax, f * ROM.thumbIp);
     };
+    const solveThumb = target => {
+      let best = null;
+      for (let yaw = -40; yaw <= 40; yaw += 4) for (let pitch = -30; pitch <= 30; pitch += 4) for (let f = 0; f <= 0.8; f += 0.1) {
+        thumb(yaw * DEG, pitch * DEG, f); const e = pad().distanceTo(target);
+        if (!best || e < best.e) best = { e, yaw, pitch, f };
+      }
+      for (const st of [2, 1]) for (let yaw = best.yaw - 2 * st; yaw <= best.yaw + 2 * st; yaw += st) for (let pitch = best.pitch - 2 * st; pitch <= best.pitch + 2 * st; pitch += st) for (let f = Math.max(0, best.f - 0.1); f <= Math.min(1, best.f + 0.1); f += 0.025) {
+        thumb(yaw * DEG, pitch * DEG, f); const e = pad().distanceTo(target);
+        if (e < best.e) best = { e, yaw, pitch, f };
+      }
+      thumb(best.yaw * DEG, best.pitch * DEG, best.f); return best;
+    };
+    // place the hand: the middle finger's pad side just behind the ruler (finger ~1.6 cm thick), its middle joint on
+    // the ruler's line, the ruler's end at the top of the thumb
+    let wr = V(0.14, HAND_Y + 0.0, 0.0);
+    for (let it = 0; it < 8; it++) {
+      me.reach('R', wr, POLE); me.hand('R', PALM, 0, 0, 1); fingers();
+      // every finger behind the ruler where it is over the ruler's width (its centre line ~9 mm off the ruler's back)
+      let front = -1; for (const f of FINGERS) { const pts = [f + '2.R', f + '3.R', f + '4.R', f + '4.R_end'].map(n => me.at(n)); for (let k = 0; k < 3; k++) for (let t = 0; t <= 8; t++) { const q = pts[k].clone().lerp(pts[k + 1], t / 8); if (Math.abs(q.x) < 0.024) front = Math.max(front, q.z); } }
+      const m3 = me.at('Middle3.R');
+      wr.add(V(-0.004 - m3.x, HAND_Y - 0.012 - m3.y, -0.002 - 0.009 - front));
+    }
+    me.reach('R', wr, POLE); me.hand('R', PALM, 0, 0, 1); fingers();
+    // thumb pad targets: open, ~1 cm in front of the ruler level with the forefinger; caught, on the ruler over the middle finger
+    const m3 = me.at('Middle3.R'), i3 = me.at('Index3.R');
+    const snap = () => new Map(Object.values(me.bone).map(b => [b, b.quaternion.clone()]));
+    S.thumbFit = [solveThumb(V(-0.012, i3.y, 0.002 + 0.010 + 0.008)), null];
+    const POSE = [snap(), null];
+    // the catch: the whole hand closes. Each finger bends further (MCP +30, PIP +50 at most, DIP following) until it
+    // meets the back of the ruler: over the ruler's width its centre line stops ~7.5 mm behind it (pressing), while a
+    // fingertip past the ruler's edge may curl round it. Then the thumb presses the ruler onto the middle finger.
+    const meets = f => { const pts = [f + '2.R', f + '3.R', f + '4.R', f + '4.R_end'].map(n => me.at(n)); for (let k = 0; k < 3; k++) for (let t = 0; t <= 10; t++) { const q = pts[k].clone().lerp(pts[k + 1], t / 10); if (Math.abs(q.x) < 0.021 && q.y < HAND_Y + 0.03 && q.z > -0.002 - 0.0075) return true; } return false; };
+    const grip = {};
+    // each finger closes from open and stops where it first touches the ruler (as a real finger does)
+    for (const f of FINGERS) { let k = 0; for (; k < 1; k += 0.05) { me.hand('R', PALM, 0, 0, 1); fingers({ [f]: k + 0.05 }); if (meets(f)) break; } grip[f] = Math.min(1, k); }
+    me.hand('R', PALM, 0, 0, 1); fingers(grip); S.grip = grip;
+    S.thumbFit[1] = solveThumb(V(-0.010, me.at('Middle3.R').y + 0.004, 0.002 + 0.008)); POSE[1] = snap();
+    S.pose = c => { for (const [b, q] of POSE[c > 0.5 ? 1 : 0]) b.quaternion.copy(q); me.root.updateMatrixWorld(true); return me; };
     S.pose(0);
     S.mark = box(0.05, 0.003, 0.012, RX.basic(0xff2020), 0, 0, 0.004); S.mark.visible = false;
     S.t = 0; S.running = false; reset(0);
