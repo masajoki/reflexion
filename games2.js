@@ -272,16 +272,20 @@ RX.games.push((() => {
     if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[0].rotation.z = 2.2 - (S.rpm || 0) / 8000 * 4.4; }   // rev counter to 8000
     if (S.brake && S.v > 0) RX.camera.rotation.x -= 0.035;
     // revs from the drivetrain (MX-5 ND 6-speed: gears 5.087 2.991 2.035 1.594 1.286 1.000, final drive 2.866,
-    // tyre 1.93 m round; redline 7500): held in the lowest gear that stays under 7400, so 120 km/h is ~6000 in 3rd
+    // tyre 1.93 m round; redline 7500): each gear pulled all the way to the 7,500 redline before the upshift (a short
+    // torque cut, heard as a dip); 120 km/h is ~6000 in 3rd (2nd would be ~8,900, past the redline)
     const GR = [5.087, 2.991, 2.035, 1.594, 1.286, 1.0], rpmAt = g => S.v / 1.93 * 60 * GR[g] * 2.866;
     const flat = !S.brake && !S.crash && S.v > 0.5;
     if (S.gear == null) S.gear = 2;
-    if (flat) { while (S.gear > 0 && rpmAt(S.gear - 1) < 7400) S.gear--; while (S.gear < 5 && rpmAt(S.gear) > 7400) S.gear++; }
+    const g0 = S.gear;
+    if (flat) { while (S.gear > 0 && rpmAt(S.gear - 1) < 7200) S.gear--; while (S.gear < 5 && rpmAt(S.gear) > 7500) S.gear++; }
     else { while (S.gear > 0 && rpmAt(S.gear) < 3000 && rpmAt(S.gear - 1) < 6000) S.gear--; }
-    const want = Math.max(900, Math.min(7500, rpmAt(S.gear)) + (flat ? 250 * Math.sin(S.t * 40) * 0.1 : 0));
-    S.rpm = (S.rpm || 6000) + (want - (S.rpm || 6000)) * Math.min(1, dt * 12);
+    const want = Math.max(900, Math.min(7500, rpmAt(S.gear)));
+    if (S.gear > g0) S.shiftT = S.t;
+    S.rpm = (S.rpm || 6000) + (want - (S.rpm || 6000)) * Math.min(1, dt * (flat && S.gear === g0 ? 40 : 12));   // in gear the revs are locked to the wheels
     S.load = (S.load || 0) + ((flat ? 1 : 0) - (S.load || 0)) * Math.min(1, dt * 8);
-    if (S.eng) S.eng.set(S.rpm, 0.035 + 0.04 * S.load, S.load);   // an inline four: see RX.i4Loop
+    const cut = S.t - (S.shiftT || -9) < 0.09;   // the upshift
+    if (S.eng) S.eng.set(S.rpm, cut ? 0.05 : 0.1 + 0.08 * S.load, cut ? 0.2 : S.load);   // an inline four: see RX.i4Loop
     legs(dt);
     if (S.running) RX.hud(`${Math.round(S.v * 3.6)} km/h   GAP ${Math.max(0, S.gap).toFixed(1)} m`);
   }

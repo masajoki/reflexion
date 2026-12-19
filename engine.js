@@ -349,6 +349,8 @@ const RX = (() => {
     ha[3] = 0.55; ha[5] = 0.7; ha[7] = 0.25; ha[1] = 0.2; ha[9] = 0.12;                                         // orders 0.5,1.5,2.5,3.5,4.5
     const mk = (amps, g0) => { const o = a.createOscillator(), g = a.createGain(); o.setPeriodicWave(wave(amps)); g.gain.value = g0; o.connect(g); o.start(); return { o, g }; };
     const main = mk(ia, 1), half = mk(ha, 0.1);
+    // cylinder-to-cylinder scatter: a slow wobble in the firing rate, so it sounds like an engine, not a tone generator
+    const jit = a.createOscillator(), jg = a.createGain(); jit.frequency.value = 17; jg.gain.value = 5; jit.connect(jg); jg.connect(main.o.detune); jg.connect(half.o.detune); jit.start();
     // intake roar: noise around 300-900 Hz, pulsed by the firing
     const nb = a.createBuffer(1, a.sampleRate, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     const ns = a.createBufferSource(); ns.buffer = nb; ns.loop = true;
@@ -358,9 +360,11 @@ const RX = (() => {
     const sh = a.createWaveShaper(), cur = new Float32Array(1024);
     for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cur[i] = Math.tanh(1.8 * x); }
     sh.curve = cur; sh.oversample = '2x';
-    const pre = a.createGain(), hp = a.createBiquadFilter(), lp = a.createBiquadFilter(), g = a.createGain();
+    const pre = a.createGain(), hp = a.createBiquadFilter(), lp = a.createBiquadFilter(), g = a.createGain(), body = a.createBiquadFilter(), pipe = a.createBiquadFilter();
+    body.type = 'lowshelf'; body.frequency.value = 180; body.gain.value = 6;     // cabin boom under the firing order
+    pipe.type = 'peaking'; pipe.Q.value = 1.4; pipe.gain.value = 7;              // exhaust/induction resonance riding on the 4th order
     pre.gain.value = 0.3; hp.type = 'highpass'; hp.frequency.value = 35; lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.value = 1500; g.gain.value = vol;
-    main.g.connect(pre); half.g.connect(pre); ng.connect(pre); pre.connect(sh); sh.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master);
+    main.g.connect(pre); half.g.connect(pre); ng.connect(pre); pre.connect(sh); sh.connect(hp); hp.connect(body); body.connect(pipe); pipe.connect(lp); lp.connect(g); g.connect(master);
     const L = {
       set(rpm, v, load = 1) {
         const t = a.currentTime, k = 0.04, f = rpm / 120;
@@ -368,11 +372,12 @@ const RX = (() => {
         half.g.gain.setTargetAtTime(0.04 + 0.2 * load, t, 0.08);                            // roughness only on load
         ng.gain.setTargetAtTime(0, t, 0.08); am.gain.setTargetAtTime(0.05 + 0.3 * load, t, 0.08);   // intake roar
         nf.frequency.setTargetAtTime(300 + rpm * 0.08, t, k);
-        lp.frequency.setTargetAtTime((700 + rpm * 0.18) * (0.55 + 0.45 * load), t, 0.08);      // brighter on load
+        lp.frequency.setTargetAtTime((900 + rpm * 0.42) * (0.55 + 0.45 * load), t, 0.08);      // brighter on load and as it revs (~4 kHz at 7,500)
+        pipe.frequency.setTargetAtTime(rpm / 15, t, k);                                       // 4th order: 500 Hz at 7,500
         pre.gain.setTargetAtTime(0.18 + 0.22 * load, t, 0.08);                               // harder into the clipper
         if (v != null) g.gain.setTargetAtTime(v, t, 0.06);
       },
-      stop() { try { g.gain.setTargetAtTime(0, a.currentTime, 0.05); for (const x of [main.o, half.o, ns]) x.stop(a.currentTime + 0.3); } catch (e) { } },
+      stop() { try { g.gain.setTargetAtTime(0, a.currentTime, 0.05); for (const x of [main.o, half.o, ns, jit]) x.stop(a.currentTime + 0.3); } catch (e) { } },
     };
     loops.push(L); return L;
   }
