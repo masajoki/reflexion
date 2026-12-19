@@ -183,7 +183,7 @@ RX.games.push((() => {
     S.t = 0; S.running = false; reset(0);
   }
   function reset() {
-    S.z = 0; S.v = V0; S.lv = V0; S.gear = 2; S.rpm = 6000; S.lBrake = 0; S.brake = 0; S.crash = false; S.blink = 0; S.shake = 0;
+    S.z = 0; S.v = V0; S.lv = V0; S.gear = 2; S.rpm = 10000; S.lBrake = 0; S.brake = 0; S.crash = false; S.blink = 0; S.shake = 0;
     S.target = TARGET(0); S.gap = START_GAP; S.mode = 'chase'; S.surge = 0; S.sw = 1.8; S.x = 0; S.steer = 0; placeLead();
     S.hood.rotation.x = 0; S.hood.scale.z = 1; S.crack.visible = false;
     setTL(false); setInd(false);
@@ -269,23 +269,23 @@ RX.games.push((() => {
     const bob = Math.sin(S.t * 17) * 0.008 * (S.v / V0) + (S.brake && S.v > 0 ? 0.02 : 0);
     S.mtn.position.set(S.x, 0, S.z);
     RX.setCam([S.x - 0.33 + jx, 1.0 + bob + jy, S.z], [S.x - 0.33 + jx * 2 + S.steer * 4, -5.5, S.z - 50], 58);   // eyes ~7 deg down the road
-    if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[0].rotation.z = 2.2 - (S.rpm || 0) / 8000 * 4.4; }   // rev counter to 8000
+    if (S.needle) { S.needle.rotation.z = 2.2 - (S.v * 3.6) / 200 * 4.4; S.needles[0].rotation.z = 2.2 - (S.rpm || 0) / 12000 * 4.4; }   // rev counter to 12,000
     if (S.brake && S.v > 0) RX.camera.rotation.x -= 0.035;
-    // revs from the drivetrain (MX-5 ND 6-speed: gears 5.087 2.991 2.035 1.594 1.286 1.000, final drive 2.866,
-    // tyre 1.93 m round; redline 7500): each gear pulled all the way to the 7,500 redline before the upshift (a short
-    // torque cut, heard as a dip); 120 km/h is ~6000 in 3rd (2nd would be ~8,900, past the redline)
-    const GR = [5.087, 2.991, 2.035, 1.594, 1.286, 1.0], rpmAt = g => S.v / 1.93 * 60 * GR[g] * 2.866;
+    // revs from the drivetrain: a screaming high-revving four, not the stock car (6-speed gears 5.087 2.991 2.035
+    // 1.594 1.286 1.000, short final drive 4.74, tyre 1.93 m round, redline 11,500): each gear pulled all the way to
+    // the redline before the upshift (a short torque cut, heard as a dip); 120 km/h is ~10,000 in 3rd
+    const RL = 11500, GR = [5.087, 2.991, 2.035, 1.594, 1.286, 1.0], rpmAt = g => S.v / 1.93 * 60 * GR[g] * 4.74;
     const flat = !S.brake && !S.crash && S.v > 0.5;
     if (S.gear == null) S.gear = 2;
     const g0 = S.gear;
-    if (flat) { while (S.gear > 0 && rpmAt(S.gear - 1) < 7200) S.gear--; while (S.gear < 5 && rpmAt(S.gear) > 7500) S.gear++; }
-    else { while (S.gear > 0 && rpmAt(S.gear) < 3000 && rpmAt(S.gear - 1) < 6000) S.gear--; }
-    const want = Math.max(900, Math.min(7500, rpmAt(S.gear)));
+    if (flat) { while (S.gear > 0 && rpmAt(S.gear - 1) < RL - 400) S.gear--; while (S.gear < 5 && rpmAt(S.gear) > RL) S.gear++; }
+    else { while (S.gear > 0 && rpmAt(S.gear) < 5000 && rpmAt(S.gear - 1) < 9000) S.gear--; }
+    const want = Math.max(1500, Math.min(RL, rpmAt(S.gear)));
     if (S.gear > g0) S.shiftT = S.t;
-    S.rpm = (S.rpm || 6000) + (want - (S.rpm || 6000)) * Math.min(1, dt * (flat && S.gear === g0 ? 40 : 12));   // in gear the revs are locked to the wheels
+    S.rpm = (S.rpm || 10000) + (want - (S.rpm || 10000)) * Math.min(1, dt * (flat && S.gear === g0 ? 40 : 12));   // in gear the revs are locked to the wheels
     S.load = (S.load || 0) + ((flat ? 1 : 0) - (S.load || 0)) * Math.min(1, dt * 8);
     const cut = S.t - (S.shiftT || -9) < 0.09;   // the upshift
-    if (S.eng) S.eng.set(S.rpm, cut ? 0.05 : 0.1 + 0.08 * S.load, cut ? 0.2 : S.load);   // an inline four: see RX.i4Loop
+    if (S.eng) S.eng.set(S.rpm, cut ? 0.2 : 0.45 + 0.25 * S.load, cut ? 0.2 : S.load);   // an inline four: see RX.i4Loop
     legs(dt);
     if (S.running) RX.hud(`${Math.round(S.v * 3.6)} km/h   GAP ${Math.max(0, S.gap).toFixed(1)} m`);
   }
@@ -293,7 +293,7 @@ RX.games.push((() => {
   async function run() {
     const res = [];
     S.running = true; reset();
-    S.eng = RX.i4Loop(0.05);
+    S.eng = RX.i4Loop(0.5);
     let lv = 0, stop = 0;   // lv: how close you sit; it only tightens after a clean stop
     RX.hint('BRAKE ON HIS BRAKE LIGHTS');
     while (!S.crash) {

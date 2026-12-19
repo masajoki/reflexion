@@ -372,9 +372,9 @@ const RX = (() => {
         half.g.gain.setTargetAtTime(0.04 + 0.2 * load, t, 0.08);                            // roughness only on load
         ng.gain.setTargetAtTime(0, t, 0.08); am.gain.setTargetAtTime(0.05 + 0.3 * load, t, 0.08);   // intake roar
         nf.frequency.setTargetAtTime(300 + rpm * 0.08, t, k);
-        lp.frequency.setTargetAtTime((900 + rpm * 0.42) * (0.55 + 0.45 * load), t, 0.08);      // brighter on load and as it revs (~4 kHz at 7,500)
-        pipe.frequency.setTargetAtTime(rpm / 15, t, k);                                       // 4th order: 500 Hz at 7,500
-        pre.gain.setTargetAtTime(0.18 + 0.22 * load, t, 0.08);                               // harder into the clipper
+        lp.frequency.setTargetAtTime(Math.min(9000, (900 + rpm * 0.5) * (0.55 + 0.45 * load)), t, 0.08);   // brighter on load and as it revs (~6.6 kHz at 11,500)
+        pipe.frequency.setTargetAtTime(rpm / 15, t, k);                                       // 4th order: ~770 Hz at 11,500
+        pre.gain.setTargetAtTime(0.3 + 0.5 * load, t, 0.08);                                 // harder into the clipper: louder, more bark
         if (v != null) g.gain.setTargetAtTime(v, t, 0.06);
       },
       stop() { try { g.gain.setTargetAtTime(0, a.currentTime, 0.05); for (const x of [main.o, half.o, ns, jit]) x.stop(a.currentTime + 0.3); } catch (e) { } },
