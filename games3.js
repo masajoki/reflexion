@@ -9,7 +9,7 @@ function catchSummary(res, n, best, worst) {
   const ok = res.filter(r => r.ok), avg = ok.length ? ok.reduce((a, b) => a + b.rt, 0) / ok.length : null;
   return {
     big: avg == null ? '---' : (avg / 1000).toFixed(3) + 's', label: `AVERAGE  CAUGHT ${ok.length}/${n}`,
-    points: Math.round(ok.length * 120 + (avg ? RX.pts(avg, best, worst) * 0.4 : 0)),
+    points: Math.round(ok.length * 600 / n + (avg ? RX.pts(avg, best, worst) * 0.4 : 0)),   // all caught is worth the same with 3 tries or 5
     lines: [res.map((r, i) => `#${i + 1} ${r.ok ? (r.rt / 1000).toFixed(3) + 's' : r.text}`).join('  ')],
   };
 }
@@ -100,14 +100,18 @@ RX.games.push((() => {
     let low = 1.3, track = null;
     const go0 = S.go;
     if (go0 && n > go0.at) { const hb = S.my.find(h => h.s === go0.side), hy = Math.max(go0.stopY, (hb.home ? hb.home.y : 1.4) - VH * (n - go0.at) / 1000); low = Math.min(low, hy); }
-    S.balls.forEach(b => { if (!b.userData.held && b.position.y > BALL_R + 0.01 && !b.userData.caught) { low = Math.min(low, b.position.y); track = track || b; } });
-    S.balls.forEach(b => { if (b.userData.caught) { low = Math.min(low, b.position.y); track = b; } });
+    // a dropped ball that has hit the floor counts as lying there: the eyes and the squat stay on the spot where it
+    // landed and don't bob up and down with its bounces
+    let trackY = 0;
+    S.balls.forEach(b => { const u = b.userData; if (u.held || u.caught) return; const y = u.bounced ? BALL_R : b.position.y;
+      if (u.bounced || y > BALL_R + 0.01) { low = Math.min(low, y); if (!track) { track = b; trackY = y; } } });
+    S.balls.forEach(b => { if (b.userData.caught) { low = Math.min(low, b.position.y); track = b; trackY = b.position.y; } });
     const dipT = Math.min(0.55, Math.max(0, 1.15 - low) * 0.9);   // a squat as deep as the catch is low
     S.dip = (S.dip || 0) + (dipT - (S.dip || 0)) * Math.min(1, dt * 14);
     S.me.root.position.set(0, -0.05 - S.dip, 0.787 - S.dip * 0.25); S.me.root.updateMatrixWorld(true);
     // gaze: from the usual point (between her hands) onto the ball itself, the further it has fallen the more,
     // and the eyes focus in on it (narrower view), so a low catch still fills the screen
-    const by = track ? Math.max(0.3, track.position.y) : 1.2, w = track ? Math.min(1, Math.max(0, (1.25 - by) / 0.35)) : 0;
+    const by = track ? Math.max(0.3, trackY) : 1.2, w = track ? Math.min(1, Math.max(0, (1.25 - by) / 0.35)) : 0;
     const tgt = { x: track ? track.position.x * 0.8 * w : 0, y: 1.12 + (by - 1.12) * w, z: -0.3 + ((track ? track.position.z : 0) + 0.3) * w, f: 70 - 22 * w };
     S.look = S.look || { ...tgt }; const kk = Math.min(1, dt * 12);
     for (const k of ['x', 'y', 'z', 'f']) S.look[k] += (tgt[k] - S.look[k]) * kk;
@@ -315,7 +319,7 @@ RX.games.push((() => {
     return { at: h.clone().addScaledVector(d, s), dir: d };
   }
   async function run() {
-    const res = [], N = 5; let lv = 0;   // he only cuts faster after you catch one
+    const res = [], N = 3; let lv = 0;   // he only cuts faster after you catch one
     for (let k = 0; k < N; k++) {
       reset();
       RX.trialLabel(`CUT ${k + 1}/${N}`); RX.msg(''); RX.hint('CLAP WHEN HE RAISES THE SWORD');

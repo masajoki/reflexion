@@ -172,11 +172,11 @@
       $('mTitle').innerHTML = `<div class="logo">${B('refle', 1, C.white)}${B('X', XS, C.red)}`
         + `${B('ion', 1, C.white)}<span class="games">${P('GAMES', SM, C.dark, false)}</span></div>`;
     }
-    const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
+    const gw = cardW('menu'), cols = Math.max(1, Math.floor((gw + 10) / 180)), IC = RX.ICON_DOTS * Math.min(3, PX.unit()), tw = Math.floor((gw - (cols - 1) * 10) / cols) - 28;
     $('grid').innerHTML = RX.games.map((g, i) => {
       const b = best[g.id];
       return `<button class="g" type="button" data-i="${i}" aria-label="${g.title}"><span class="sw" style="background:${g.color}"></span>`
-        + T(String(i + 1).padStart(2, '0'), { color: C.dim }) + T(g.title, { color: C.white, width: tw })
+        + `<span class="top">${RX.icon(g.id) ? `<img class="ic" src="${RX.icon(g.id)}" width="${IC}" height="${IC}" alt="">` : ''}${T(String(i + 1).padStart(2, '0'), { color: C.dim })}</span>` + T(g.title, { color: C.white, width: tw })
         + `<span class="be">${b ? T('BEST ' + b.big, { color: C.hot, width: tw }) : ''}</span></button>`;
     }).join('');
     btn($('decaBtn'), `ALL ${NG} IN A ROW`, true);

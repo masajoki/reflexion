@@ -567,7 +567,7 @@ RX.games.push((() => {
     if (S.drawAt && n > S.drawAt && !S.dead) { const t = Math.min(1, (n - S.drawAt) / 180); P.rSh = [-1.55 * t, 0, 0.15 * (1 - t)]; }
     S.opp.pose(P);
     S.oppFlash.visible = !!(S.fireAt && n > S.fireAt && n < S.fireAt + 70);
-    if (S.dead) { const t = Math.min(1, (n - S.dead) / 600); S.opp.root.rotation.x = -1.5 * t; S.opp.root.position.y = 0.1 * t; }
+    if (S.dead) { const t = Math.min(1, (n - S.dead) / 350), e = 1 - (1 - t) * (1 - t); S.opp.root.rotation.x = -1.5 * e; S.opp.root.position.y = 0.1 * e; }   // hit: he goes straight down, fastest at the start
     S.myFlash.visible = !!(S.shot && n > S.shot && n < S.shot + 70);
     const kick = S.shot ? Math.max(0, 1 - (n - S.shot) / 200) : 0;
     S.gun.position.set(0.26 - (S.shot ? 0.2 : 0), -0.3 + (S.shot ? 0.2 : 0) + kick * 0.04, -0.6);
@@ -578,17 +578,18 @@ RX.games.push((() => {
   }
   async function run() {
     const res = []; let wins = 0, fouls = 0, lv = 0;   // the rival only gets faster after you beat him
-    const lieK = 1 + ((Math.random() * 3) | 0); let lied = false;   // at least one fake call per game, in duel 2-4 at the latest
-    for (let k = 0; k < 5; k++) {
+    const N = 3;
+    for (let k = 0; k < N; k++) {
       reset();
-      RX.trialLabel(`DUEL ${k + 1}/5  WIN ${wins}`); RX.hint('SHOOT ON "FIRE!"');
+      RX.trialLabel(`DUEL ${k + 1}/${N}  WIN ${wins}`); RX.hint('SHOOT ON "FIRE!"');
       RX.msg('READY', `RIVAL ${(OPP[lv] / 1000).toFixed(3)}s`); await RX.sleep(1500); RX.msg('');
       let out = null, nf = 0;
       while (!out) {
         const e = await RX.inputWithin(RX.rnd(1000, 2600));
         if (e) { out = { foul: true, why: 'TOO SOON' }; break; }
-        if (nf < 2 && ((k >= lieK && !lied) || Math.random() < 0.35)) {
-          nf++; lied = true; const w = FAKES[(Math.random() * FAKES.length) | 0];
+        // the very first call of the game is always a fake; after that a fake comes now and then (at most two a duel)
+        if (nf < 2 && ((k === 0 && nf === 0) || Math.random() < 0.35)) {
+          nf++; const w = FAKES[(Math.random() * FAKES.length) | 0];
           const ct = await RX.showCue(() => { RX.msg(w, '', '#ff4b4b'); RX.sfx.click(); });
           const e2 = await RX.inputWithin(850, RX.isPress, ct);
           RX.msg('');
@@ -612,14 +613,14 @@ RX.games.push((() => {
         RX.sfx.gun(); RX.flash(0.7, 2000, '#c40000'); S.youDead = RX.now(); if (!out.miss) S.shot = n;   // shot: the screen goes red
         RX.msg('LOSE', out.miss ? 'NO REACTION' : `${(out.rt / 1000).toFixed(3)}s`, '#ff4b4b'); res.push(out.miss ? { text: 'NO REACTION' } : { rt: out.rt });
       }
-      RX.trialLabel(`DUEL ${k + 1}/5  WIN ${wins}`);
+      RX.trialLabel(`DUEL ${k + 1}/${N}  WIN ${wins}`);
       await RX.sleep(2300);
     }
     const ok = res.filter(r => r.rt != null);
     const avg = ok.length ? ok.reduce((a, b) => a + b.rt, 0) / ok.length : null;
-    const points = Math.max(0, Math.round(wins * 120 + (avg ? RX.pts(avg, 180, 450) * 0.4 : 0) - fouls * 60));
+    const points = Math.max(0, Math.round(wins * 200 + (avg ? RX.pts(avg, 180, 450) * 0.4 : 0) - fouls * 100));   // 3 duels weigh as much as 5 did
     return {
-      big: `${wins}/5`, label: 'WINS', points,
+      big: `${wins}/3`, label: 'WINS', points,
       lines: [res.map((r, i) => `#${i + 1} ${r.rt != null ? (r.rt / 1000).toFixed(3) + 's' : r.text}${r.ok ? ' WIN' : ''}`).join('  '), `AVERAGE ${avg ? (avg / 1000).toFixed(3) + 's' : '---'}${fouls ? `   FOUL x${fouls}` : ''}`],
     };
   }
