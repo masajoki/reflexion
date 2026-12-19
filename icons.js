@@ -36,7 +36,7 @@
       ['D', line(5.2, 5, 9, 6.4, 0.7)], ['D', line(14.8, 5, 11, 6.4, 0.7)], ['D', line(5, 15.4, 7, 14.2, 0.7)], ['D', line(15, 15.4, 13, 14.2, 0.7)],
       ['K', rect(5.2, 0.6, 9.6, 1.5)], ['R', rect(5.2, 0.6, 1, 2.6)], ['R', rect(13.8, 0.6, 1, 2.6)],
       ['K', rect(2.6, 3.2, 2.8, 4.2)], ['K', rect(14.6, 3.2, 2.8, 4.2)],
-      ['R', poly([[9.3, 1.2], [10.7, 1.2], [11.4, 7], [8.6, 7]])], ['W', rect(9.3, 1.2, 1.4, 1.2)],
+      ['R', poly([[9.3, 1.2], [10.7, 1.2], [11.4, 7], [8.6, 7]])],
       ['R', poly([[8.6, 7], [11.4, 7], [13.8, 10], [13.8, 14.6], [11.8, 17.4], [8.2, 17.4], [6.2, 14.6], [6.2, 10]])],
       ['W', line(10, 12.4, 10, 16.8, 1.1)], ['W', rect(6.2, 11.2, 0.9, 2.6)], ['W', rect(12.9, 11.2, 0.9, 2.6)],
       ['K', ell(10, 9.8, 1.3, 1.8)], ['Y', circ(10, 10.1, 0.95)],
@@ -152,15 +152,30 @@
       ['W', (x, y) => { const d = Math.hypot(x - 16.4, y - 10.5); return d > 4.7 && d < 5.7 && Math.hypot(x - 10.5, y - 10.5) < 5.4; }],
       ['z', (x, y) => Math.hypot(x - 10.5, y - 10.5) < 5.4 && Math.hypot(x - 9, y - 9) > 5.8]
     ],
-    // shirahadori: a katana, corded grip (white diamonds on black), gold guard, curved blade with its bright edge
+    // shirahadori: a katana coming down on the diagonal (corded grip, gold guard, bright edge) and a hand rising
+    // from the lower right, palm to us, reaching to take it. Hand proportions from Ahmed et al. 2021 (breadth 0.44,
+    // palm 0.58 of hand length) and Robertson 2008; drawn dot by dot.
     blade: [
-      ['y', circ(2, 18, 1.3)],                                                                     // pommel cap
-      ['M', line(2.4, 17.6, 6.8, 13.2, 2.8)],                                                     // grip
-      ['W', dots([[3, 16], [4, 15], [5, 14], [6, 13]])], ['L', dots([[2, 17], [4, 16], [5, 15], [6, 14]])],
-      ['Y', line(5.6, 11.6, 9, 15, 1.8)], ['y', line(6.4, 12.4, 8.2, 14.2, 0.6)],                 // guard (tsuba)
-      ['Y', line(8.2, 12.2, 9, 11.4, 1.8)],                                                        // collar (habaki)
-      ['L', poly([[8.6, 10.4], [12.6, 6.8], [16, 3.6], [18.8, 0.6], [17.6, 3.6], [14.2, 8], [10.2, 12]])],   // blade, with a gentle curve
-      ['W', poly([[10.2, 12], [14.2, 8], [17.6, 3.6], [18.8, 0.6], [17.9, 3.9], [14.6, 8.4], [10.8, 12.4]])]  // cutting edge
+      '....................',
+      '..................W.',
+      '.................LW.',
+      '................LL..',
+      '...............LLW..',
+      '...............LW...',
+      '..............LW....',
+      '.............LW.....',
+      '............LW.s....',
+      '...........LWWSsS...',
+      '..........LLW.SsSs..',
+      '.........LLS..SsSs..',
+      '........LWW.SSSSSS..',
+      '......MYWW..SSSSSS..',
+      '.....KMMY....SSSSS..',
+      '....KWWMD....SSSSS..',
+      '..KKWK........SSS...',
+      '.KKWK........bbbbb..',
+      '.MWK.........bbbbb..',
+      '.............bbbbb..'
     ]
   };
 
